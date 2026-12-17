@@ -61,3 +61,25 @@ amplifyconfiguration*
 .amplify/
 amplify_outputs*
 amplifyconfiguration*
+
+# project docs (plan, task board): kept local for now
+docs/
+
+# security: keys, credentials and machine-local config (never push these)
+google-services.json
+GoogleService-Info.plist
+*.keystore
+*credentials*.json
+*service-account*.json
+*secret*.json
+.claude/
+.npmrc
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local-only: assistant notes and machine-specific build helper
+CLAUDE.md
+scripts/dev-env.ps1
