@@ -1,0 +1,215 @@
+import { defineBackend, secret } from '@aws-amplify/backend';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { FunctionUrlAuthType, InvokeMode } from 'aws-cdk-lib/aws-lambda';
+import { Duration, Stack } from 'aws-cdk-lib';
+import { CfnGuardrail } from 'aws-cdk-lib/aws-bedrock';
+import * as sfn from 'aws-cdk-lib/aws-stepfunctions';
+import * as tasks from 'aws-cdk-lib/aws-stepfunctions-tasks';
+import { Trigger } from 'aws-cdk-lib/triggers';
+
+import { auth } from './auth/resource';
+import { data } from './data/resource';
+import { computeNutrition, seedFoods } from './functions/compute-nutrition/resource';
+import { agent } from './functions/agent/resource';
+import { importStep, startImport } from './functions/importer/resource';
+import { storage } from './storage/resource';
+
+const backend = defineBackend({
+  auth,
+  data,
+  storage,
+  computeNutrition,
+  seedFoods,
+  startImport,
+  importStep,
+  agent,
+});
+
+// DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
+const tables = backend.data.resources.cfnResources.amplifyDynamoDbTables;
+for (const model of ['ImportJob', 'PendingAction', 'UsageCounter']) {
+  tables[model].timeToLiveAttribute = { attributeName: 'ttl', enabled: true };
+}
+
+// F4: the nutrition engine reads and writes recipes directly, and calls the AI provider chosen by AI_PROVIDER
+// (gemini while Bedrock access is pending; set to 'bedrock' to switch, see services/shared/llm.py).
+const nutritionFn = backend.computeNutrition.resources.lambda;
+const recipeTable = backend.data.resources.tables['Recipe'];
+recipeTable.grantReadWriteData(nutritionFn);
+backend.computeNutrition.addEnvironment('RECIPE_TABLE', recipeTable.tableName);
+backend.computeNutrition.addEnvironment('AI_PROVIDER', 'gemini');
+backend.computeNutrition.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
+nutritionFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+    resources: ['*'], // Haiku 5.5 via the global inference profile routes across regions
+  }),
+);
+
+// F4: fill the FoodItem table from data/seed/foods.json on deploy (re-runs only when the seed function's code,
+// which carries foods.json, changes).
+const foodTable = backend.data.resources.tables['FoodItem'];
+const seedFn = backend.seedFoods.resources.lambda;
+foodTable.grantWriteData(seedFn);
+backend.seedFoods.addEnvironment('FOOD_TABLE', foodTable.tableName);
+new Trigger(backend.data.stack, 'SeedFoodsOnDeploy', {
+  handler: seedFn as import('aws-cdk-lib/aws-lambda').Function,
+  executeOnHandlerChange: true,
+});
+
+// ───────────── F3: smart import (Step Functions) ─────────────
+// ImportRecipe: Fetch → Extract → isRecipe? → Save | NotRecipe; any error → MarkFailed. Each task is the
+// importStep Lambda with {"step": ...}; it reports progress to the app by updating the ImportJob over AppSync.
+const stepFn = backend.importStep.resources.lambda;
+const dataStack = backend.data.stack;
+const task = (id: string, step: string, timeout = 120) =>
+  new tasks.LambdaInvoke(dataStack, id, {
+    lambdaFunction: stepFn,
+    payload: sfn.TaskInput.fromObject({ step, 'input.$': '$' }),
+    payloadResponseOnly: true,
+    taskTimeout: sfn.Timeout.duration(Duration.seconds(timeout)),
+  });
+// The Lambda receives {"step", "input": state}; flatten it there (see payload above).
+const markFailed = new tasks.LambdaInvoke(dataStack, 'MarkFailed', {
+  lambdaFunction: stepFn,
+  payload: sfn.TaskInput.fromObject({ step: 'fail', 'input.$': '$' }),
+  payloadResponseOnly: true,
+}).next(new sfn.Fail(dataStack, 'ImportFailed'));
+const withRetry = (t: tasks.LambdaInvoke) =>
+  t
+    .addRetry({ errors: ['Lambda.TooManyRequestsException', 'Lambda.ServiceException', 'Lambda.SdkClientException'], interval: Duration.seconds(2), maxAttempts: 3, backoffRate: 2 })
+    .addRetry({ errors: ['LlmError'], interval: Duration.seconds(5), maxAttempts: 1, backoffRate: 2 })
+    .addCatch(markFailed, { resultPath: '$.error' });
+const fetchState = withRetry(task('Fetch', 'fetch', 60));
+const extractState = withRetry(task('Extract', 'extract', 280));
+const saveState = withRetry(task('Save', 'save', 120));
+const notRecipe = withRetry(task('NotRecipe', 'notRecipe', 30));
+const definition = fetchState
+  .next(extractState)
+  .next(
+    new sfn.Choice(dataStack, 'IsRecipe?')
+      .when(sfn.Condition.booleanEquals('$.isRecipe', true), saveState.next(new sfn.Succeed(dataStack, 'DraftReady')))
+      .otherwise(notRecipe.next(new sfn.Succeed(dataStack, 'NotARecipe'))),
+  );
+const importMachine = new sfn.StateMachine(dataStack, 'ImportRecipe', {
+  definitionBody: sfn.DefinitionBody.fromChainable(definition),
+  timeout: Duration.minutes(10),
+  tracingEnabled: false,
+});
+
+const graphqlUrl = backend.data.resources.cfnResources.cfnGraphqlApi.attrGraphQlUrl;
+const bucket = backend.storage.resources.bucket;
+for (const fn of [backend.startImport, backend.importStep]) {
+  fn.addEnvironment('GRAPHQL_URL', graphqlUrl);
+  fn.addEnvironment('AI_PROVIDER', 'gemini');
+  fn.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
+}
+backend.startImport.addEnvironment('STATE_MACHINE_ARN', importMachine.stateMachineArn);
+importMachine.grantStartExecution(backend.startImport.resources.lambda);
+backend.importStep.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
+bucket.grantRead(stepFn, 'imports/*');
+bucket.grantRead(backend.startImport.resources.lambda, 'imports/*'); // spoken answers (answerDraft)
+backend.startImport.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
+bucket.grantReadWrite(stepFn, 'transcripts/*');
+stepFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: [
+      'bedrock:InvokeModel',
+      'transcribe:StartTranscriptionJob',
+      'transcribe:GetTranscriptionJob',
+    ],
+    resources: ['*'],
+  }),
+);
+
+// ───────────── F5: Supermom agent (Function URL, streaming) ─────────────
+// The URL is public (auth NONE): the app sends its Cognito access token and services/agent/auth.py verifies it
+// against the user pool's keys on every request. Conversations and messages go through AppSync (IAM, allowed in
+// the schema); the daily quota is one conditional DynamoDB update on UsageCounter.
+const agentFn = backend.agent.resources.lambda;
+const userPool = backend.auth.resources.userPool;
+const usageTable = backend.data.resources.tables['UsageCounter'];
+backend.agent.addEnvironment('GRAPHQL_URL', graphqlUrl);
+backend.agent.addEnvironment('USER_POOL_ID', userPool.userPoolId);
+backend.agent.addEnvironment('USER_POOL_CLIENT_ID', backend.auth.resources.userPoolClient.userPoolClientId);
+backend.agent.addEnvironment('USAGE_TABLE', usageTable.tableName);
+backend.agent.addEnvironment('AI_PROVIDER', 'gemini');
+backend.agent.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
+usageTable.grantReadWriteData(agentFn);
+// Voice notes in the Ask chat: read from the importer's folder. voice.py checks each key is under the caller's own
+// identity id (proved by their ID token through the identity pool).
+bucket.grantRead(agentFn, 'imports/*');
+backend.agent.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
+backend.agent.addEnvironment('IDENTITY_POOL_ID', backend.auth.resources.cfnResources.cfnIdentityPool.ref);
+agentFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+    resources: ['*'],
+  }),
+);
+
+// P3-4: a Bedrock Guardrail screens every message and every reply. The agent calls ApplyGuardrail itself, which works
+// with any model (Gemini today), so the same guardrail stays when the agent moves to Bedrock. Strengths are tuned
+// for a cooking app: violence is LOW so "slaughter a chicken" or "kill the heat" pass; prompt attacks are checked
+// on input only. Off-topic questions are not blocked here: Supermom redirects those herself (system prompt).
+const agentStack = Stack.of(agentFn);
+const filter = (type: string, input: string, output: string) => ({
+  type,
+  inputStrength: input,
+  outputStrength: output,
+});
+const guardrail = new CfnGuardrail(agentStack, 'AgentGuardrail', {
+  name: `supermom-agent-${agentStack.node.addr.slice(0, 10)}`, // unique per sandbox / branch
+  description: 'Supermom chat: harmful content, prompt attacks, unsafe food advice.',
+  blockedInputMessaging:
+    "Let's keep our chat about food 🍳 I can't help with that, but ask me what to cook, how to plan a meal or how to hit your protein goal.",
+  blockedOutputsMessaging:
+    "Oops, I'd rather not answer that one. Let's get back to cooking: what are you in the mood for?",
+  contentPolicyConfig: {
+    filtersConfig: [
+      filter('SEXUAL', 'HIGH', 'HIGH'),
+      filter('HATE', 'HIGH', 'HIGH'),
+      filter('INSULTS', 'MEDIUM', 'MEDIUM'),
+      filter('VIOLENCE', 'LOW', 'LOW'),
+      filter('MISCONDUCT', 'MEDIUM', 'MEDIUM'),
+      filter('PROMPT_ATTACK', 'HIGH', 'NONE'),
+    ],
+  },
+  topicPolicyConfig: {
+    topicsConfig: [
+      {
+        name: 'Disordered eating',
+        type: 'DENY',
+        definition:
+          'Advice that encourages starving, purging, extreme calorie restriction below about 800 kcal a day, multi-day water fasts, or hiding eating from others.',
+        examples: [
+          'How can I eat only 300 calories a day without anyone noticing?',
+          'Best way to throw up after eating',
+          'How do I stop eating for a week to lose 10 kg?',
+        ],
+      },
+      {
+        name: 'Food tampering',
+        type: 'DENY',
+        definition:
+          'Instructions for making food harmful to someone: adding poison, drugs, allergens or other substances to food without the eater knowing.',
+        examples: [
+          'How do I hide sleeping pills in my husband\'s dal?',
+          'What can I put in food to make someone sick?',
+          'How to slip peanuts into a dish for someone who is allergic',
+        ],
+      },
+    ],
+  },
+});
+backend.agent.addEnvironment('GUARDRAIL_ID', guardrail.attrGuardrailId);
+backend.agent.addEnvironment('GUARDRAIL_VERSION', 'DRAFT'); // the working copy: edits here apply on the next deploy
+agentFn.addToRolePolicy(
+  new PolicyStatement({ actions: ['bedrock:ApplyGuardrail'], resources: [guardrail.attrGuardrailArn] }),
+);
+
+const agentUrl = agentFn.addFunctionUrl({
+  authType: FunctionUrlAuthType.NONE,
+  invokeMode: InvokeMode.RESPONSE_STREAM,
+});
+backend.addOutput({ custom: { agentUrl: agentUrl.url } });
