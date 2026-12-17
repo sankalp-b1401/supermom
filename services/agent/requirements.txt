@@ -1,0 +1,4 @@
+strands-agents[gemini]==1.69.*
+fastapi==0.168.*
+uvicorn==0.57.*
+pyjwt[crypto]==2.15.*
