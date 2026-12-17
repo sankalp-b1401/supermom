@@ -1,0 +1,23 @@
+{
+  "macros": [
+    { "key": "calories", "unit": "kcal", "label": "Energy" },
+    { "key": "proteinG", "unit": "g", "label": "Protein" },
+    { "key": "carbsG", "unit": "g", "label": "Carbohydrate" },
+    { "key": "fatG", "unit": "g", "label": "Total fat" },
+    { "key": "fiberG", "unit": "g", "label": "Dietary fibre" },
+    { "key": "sugarG", "unit": "g", "label": "Sugars" },
+    { "key": "sodiumMg", "unit": "mg", "label": "Sodium" }
+  ],
+  "micros": [
+    { "key": "vitA_mcg", "unit": "mcg", "label": "Vitamin A" },
+    { "key": "vitC_mg", "unit": "mg", "label": "Vitamin C" },
+    { "key": "vitD_mcg", "unit": "mcg", "label": "Vitamin D" },
+    { "key": "vitB12_mcg", "unit": "mcg", "label": "Vitamin B12" },
+    { "key": "folate_mcg", "unit": "mcg", "label": "Folate" },
+    { "key": "iron_mg", "unit": "mg", "label": "Iron" },
+    { "key": "calcium_mg", "unit": "mg", "label": "Calcium" },
+    { "key": "potassium_mg", "unit": "mg", "label": "Potassium" },
+    { "key": "magnesium_mg", "unit": "mg", "label": "Magnesium" },
+    { "key": "zinc_mg", "unit": "mg", "label": "Zinc" }
+  ]
+}

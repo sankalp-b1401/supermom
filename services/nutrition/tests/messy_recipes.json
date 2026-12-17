@@ -1,0 +1,11 @@
+[
+ {"title": "Mummy ki dal", "servings": 4,
+  "lines": ["arhar dal - 1 katori", "paani as needed", "thoda sa haldi", "ghee for tadka", "jeera 1 chammach", "2-3 sukhi lal mirch", "namak swaad anusaar", "ek tamatar"],
+  "weighed": [["toor dal", 130], ["water", 750], ["turmeric", 1], ["ghee", 13], ["cumin seeds", 4], ["red chilli whole", 2.5], ["salt", 4], ["tomato", 120]]},
+ {"title": "Sunday aloo sabzi", "servings": 3,
+  "lines": ["aloo 4 medium", "pyaaz 1 bada", "tel 2 bade chammach", "rai aur jeera thoda", "haldi, mirch, dhania powder - half tsp each", "kasuri methi ek chutki", "hara dhaniya garnish ke liye"],
+  "weighed": [["potato", 680], ["onion", 150], ["oil", 27], ["mustard seeds", 2], ["turmeric", 1.5], ["red chilli powder", 1.25], ["coriander powder", 1], ["dried fenugreek leaves", 0.3], ["coriander leaves", 2]]},
+ {"title": "Nani's kheer", "servings": 6,
+  "lines": ["full cream doodh 1 litre", "chawal ek mutthi", "cheeni half katori", "elaichi 4-5", "kaju badam thode se", "kesar ke dhaage"],
+  "weighed": [["milk", 1030], ["rice", 30], ["sugar", 75], ["green cardamom", 1], ["cashews", 10], ["almonds", 10], ["saffron", 0.05]]}
+]
