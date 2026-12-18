@@ -171,7 +171,7 @@ def handler(event, _context):
     caller = identity.get("sub") or (identity.get("claims") or {}).get("sub")
     if not caller:
         raise ValueError("Sign in to share recipes.")
-    field = event["info"]["fieldName"]
+    field = event.get("fieldName") or (event.get("info") or {}).get("fieldName")  # Amplify sends it at the top level
     out = FIELDS[field](caller, event.get("arguments") or {})
     log.info(json.dumps({"field": field, "ok": True}))
     return out

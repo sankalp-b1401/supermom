@@ -28,10 +28,14 @@ GET /health  readiness check for the Web Adapter.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, Header
@@ -76,24 +80,20 @@ def health() -> dict:
     return {"ok": True}
 
 
-SHARE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>A recipe for you · Supermom</title><meta property="og:title" content="A recipe for you on Supermom">
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FFFBF7;color:#2A1A1E;
-font:16px/1.5 system-ui,sans-serif}main{max-width:20rem;padding:2rem;text-align:center}h1{font-size:1.4rem;color:#5E1228}
-a{display:block;padding:.9rem;border-radius:999px;background:#8A1C3B;color:#fff;font-weight:600;text-decoration:none}
-p{color:#6E5A5F}b{color:#2A1A1E;letter-spacing:.08em;user-select:all}</style></head><body><main>
-<h1>Someone shared a recipe with you</h1><p>Open it in Supermom to see it and add it to your book.</p>
-<a href="supermom://r/%s">Open in Supermom</a>
-<p>Button not working? In the app, go to Recipes, tap + and enter this code:<br><b>%s</b></p></main></body></html>"""
+# The page a shared recipe's link opens. Its pictures, fonts and script are inside it, so it loads nothing else; the
+# policy below allows exactly that one script (Copy).
+SHARE_PAGE = (Path(__file__).parent / "share.html").read_text(encoding="utf-8")
+_script = re.search(r"<script>(.*?)</script>", SHARE_PAGE, re.S).group(1)
+SHARE_CSP = ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; script-src 'sha256-"
+             + base64.b64encode(hashlib.sha256(_script.encode()).digest()).decode() + "'")
 
 
 @app.get("/r/{code}")
 def share_page(code: str):
     if not CODE.fullmatch(code):
         return problem(404, "That link isn't right.")
-    return HTMLResponse(SHARE_PAGE % (code, code), headers={
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Cache-Control": "public, max-age=86400"})
+    return HTMLResponse(SHARE_PAGE.replace("{{CODE}}", code), headers={
+        "Content-Security-Policy": SHARE_CSP, "Cache-Control": "public, max-age=86400"})
 
 
 @app.post("/actions/{action_id}/{what}")

@@ -350,4 +350,6 @@ def test_card_answers(monkeypatch):
 def test_share_page_only_takes_real_codes():
     res = client().get("/r/Ab3dEf9h")
     assert res.status_code == 200 and 'href="supermom://r/Ab3dEf9h"' in res.text
+    assert '<b id="code">Ab3dEf9h</b>' in res.text and "{{" not in res.text.split("</style>")[1]
+    assert "'sha256-" in res.headers["content-security-policy"]
     assert client().get("/r/%3Cscript%3E").status_code == 404

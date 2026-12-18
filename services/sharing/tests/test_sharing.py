@@ -70,7 +70,7 @@ def world(monkeypatch):
 
 
 def call(who, field, **args):
-    return h.handler({"identity": {"sub": who}, "info": {"fieldName": field}, "arguments": args}, None)
+    return h.handler({"typeName": "Mutation", "fieldName": field, "identity": {"sub": who}, "arguments": args}, None)
 
 
 def test_share_then_add(world):

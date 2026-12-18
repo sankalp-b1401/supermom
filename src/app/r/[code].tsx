@@ -1,21 +1,24 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { BookPlus } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 
-import { RecipeArt } from '@/components/recipes/RecipeArt';
-import { Button, EmptyState, Text, toast } from '@/components/ui';
-import { attribution, caloriesPerServing, formatMinutes, totalTime, type Recipe } from '@/lib/recipes';
+import { Page, TopBar } from '@/components/Page';
+import { CodeSheet } from '@/components/recipes/CodeSheet';
+import { NotesSection, RecipeView } from '@/components/recipes/RecipeView';
+import { Button, Link, Recovery, Skeleton, Text, toast } from '@/components/ui';
+import type { Recipe } from '@/lib/recipes';
 import { acceptShare, getShared, type SharedRecipe } from '@/lib/share';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { colors, radii } from '@/theme/tokens';
 
-/** A shared recipe (supermom://r/<code>): who it's from, the whole recipe, and a button to add a copy to the book. */
+/** A shared recipe (supermom://r/<code>): who it's from, the whole recipe, and a button to save a copy. */
 export default function SharedRecipeScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
-  const insets = useSafeAreaInsets();
   const [shared, setShared] = useState<SharedRecipe | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [entering, setEntering] = useState(false);
+  const [ticked, setTicked] = useState<number[]>([]);
 
   const load = useCallback(() => {
     getShared(code)
@@ -24,34 +27,37 @@ export default function SharedRecipeScreen() {
   }, [code]);
   useEffect(load, [load]);
 
-  if (!shared) {
+  if (!shared)
     return (
-      <View style={styles.center}>
+      <Page top={<TopBar label="Shared recipe" />}>
         {error ? (
-          <EmptyState
-            title="Can't open this recipe"
+          <Recovery
+            art="envelope"
+            title="Invitation unavailable"
             message={error}
-            actionLabel="Try again"
-            onAction={() => {
+            onRetry={() => {
               setError(null);
               load();
-            }}
-          />
+            }}>
+            <Link title="Enter another code" onPress={() => setEntering(true)} />
+          </Recovery>
         ) : (
-          <ActivityIndicator color={colors.maroon} />
+          <View style={{ alignItems: 'center', gap: 18 }} accessibilityLabel="Opening the recipe">
+            <Skeleton width={248} height={248} radius={124} />
+            <Skeleton width="60%" height={30} />
+            <Skeleton height={66} radius={18} />
+            <Skeleton height={46} />
+            <Skeleton height={46} />
+          </View>
         )}
-      </View>
+        <CodeSheet visible={entering} onClose={() => setEntering(false)} />
+      </Page>
     );
-  }
 
   const r = shared.snapshot;
-  // The recipe helpers only read the fields a snapshot has too.
-  const recipe = { ...r, creator: shared.creator, sharedBy: shared.sharer } as unknown as Recipe;
-  const credit = attribution(recipe);
-  const kcal = caloriesPerServing(recipe);
-  const info = [formatMinutes(totalTime(recipe)), `Serves ${r.servings}`, kcal ? `${Math.round(kcal)} kcal` : null];
-  const ingredients = (r.ingredients ?? []).filter((i) => !!i);
-  const steps = (r.steps ?? []).filter((s) => !!s).sort((a, b) => a.order - b.order);
+  const { creator, sharer } = shared;
+  const by = sharer.handle ? `@${sharer.handle}` : sharer.name;
+  const credit = creator.type === 'AI' ? 'From Supermom' : `From ${creator.name}`;
 
   const open = (id: string) => router.replace({ pathname: '/recipe/[id]', params: { id } });
   const add = async () => {
@@ -59,7 +65,7 @@ export default function SharedRecipeScreen() {
     try {
       const { recipeId, alreadySaved } = await acceptShare(shared.code);
       open(recipeId);
-      toast(alreadySaved ? 'This one was already in your book.' : `“${r.title}” is in your book.`);
+      toast(alreadySaved ? 'This one was already in your book.' : { kind: 'success', message: `${r.title} is in your book` });
     } catch (e) {
       setAdding(false);
       toast({ kind: 'error', message: e instanceof Error ? e.message : String(e) });
@@ -67,87 +73,41 @@ export default function SharedRecipeScreen() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: spacing.xl }}>
-        <RecipeArt title={r.title} course={r.course} imageKey={r.imageKey} height={200} iconSize={56} />
-        <View style={styles.body}>
-          <View style={{ gap: spacing.xs }}>
-            <Text variant="title" color="maroonInk">
-              {r.title}
-            </Text>
-            <Text variant="small" color="orange" style={{ fontWeight: '600' }}>
-              {shared.mine ? 'Your own recipe, as others see it' : credit}
-            </Text>
-            <Text variant="small" color="muted">
-              {info.filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-          {!!r.description && <Text>{r.description}</Text>}
-          <Section title="Ingredients">
-            {ingredients.map((i, n) => (
-              <View key={n} style={styles.row}>
-                <View style={styles.dot} />
-                <Text style={{ flex: 1 }}>{i.raw}</Text>
-              </View>
-            ))}
-          </Section>
-          <Section title="Steps">
-            {steps.map((s, n) => (
-              <View key={n} style={styles.row}>
-                <Text variant="bodyStrong" color="maroon" style={styles.number}>
-                  {n + 1}
-                </Text>
-                <Text style={{ flex: 1 }}>{s.text}</Text>
-              </View>
-            ))}
-          </Section>
-          {!!r.notes && (
-            <Section title={`Notes from ${shared.sharer.name}`}>
-              <Text>{r.notes}</Text>
-            </Section>
-          )}
+    <RecipeView
+      // The recipe page only reads the fields a snapshot has too.
+      recipe={r as unknown as Recipe}
+      credit={credit}
+      servings={r.servings}
+      ticked={ticked}
+      onTick={(i) => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]))}
+      notes={r.notes ? <NotesSection notes={r.notes} tags={[]} /> : undefined}
+      actions={
+        <View style={styles.by}>
+          <Text variant="small" style={{ fontWeight: '700' }} numberOfLines={1}>
+            {shared.mine ? 'Your own invitation' : `Shared by ${by}`}
+          </Text>
         </View>
-      </ScrollView>
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
-        {shared.savedRecipeId ? (
-          <Button title="Open in my book" onPress={() => open(shared.savedRecipeId!)} fullWidth />
+      }
+      footer={
+        shared.savedRecipeId ? (
+          <Button title="Open in my cookbook" onPress={() => open(shared.savedRecipeId!)} fullWidth />
         ) : (
-          <Button title="Add to my recipe book" onPress={add} loading={adding} fullWidth />
-        )}
-      </View>
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: spacing.sm }}>
-      <Text variant="heading" color="maroonInk">
-        {title}
-      </Text>
-      {children}
-    </View>
+          <Button title="Save to my cookbook" icon={BookPlus} onPress={add} loading={adding} fullWidth />
+        )
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', backgroundColor: colors.background },
-  body: {
-    marginTop: -radii.xl,
-    borderTopLeftRadius: radii.xl,
-    borderTopRightRadius: radii.xl,
-    backgroundColor: colors.background,
-    padding: spacing.lg,
-    gap: spacing.xl,
-  },
-  row: { flexDirection: 'row', gap: spacing.sm },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.orange, marginTop: 8 },
-  number: { width: 20 },
-  footer: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    backgroundColor: colors.background,
+  by: {
+    minHeight: 42,
+    maxWidth: '75%',
+    justifyContent: 'center',
+    paddingHorizontal: 15,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
 });
