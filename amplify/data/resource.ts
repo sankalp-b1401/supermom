@@ -6,6 +6,7 @@ import { agent } from '../functions/agent/resource';
 import { importStep, startImport } from '../functions/importer/resource';
 import { dailyTotals, quickLog } from '../functions/meals/resource';
 import { reminderDispatch, reminderSync } from '../functions/reminders/resource';
+import { sharing } from '../functions/sharing/resource';
 
 /**
  * Data schema v1: every core model of the plan (§7), so later features only add behaviour.
@@ -579,7 +580,7 @@ const schema = a
       })
       .identifier(['token'])
       .secondaryIndexes((index) => [index('ownerId').queryField('deviceTokensByOwner')])
-      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
+      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub').to(['read', 'delete'])]),
 
     // ───────────── F9: sharing ─────────────
     /** The recipe as it was when shared: everything a recipient needs to add a copy. */
@@ -587,7 +588,10 @@ const schema = a
       title: a.string().required(),
       description: a.string(),
       cuisine: a.string(),
+      course: a.string().array(),
       servings: a.integer().required(),
+      prepTimeMin: a.integer(),
+      cookTimeMin: a.integer(),
       totalTimeMin: a.integer(),
       ingredients: a.ref('IngredientLine').required().array().required(),
       steps: a.ref('RecipeStep').required().array().required(),
@@ -598,13 +602,15 @@ const schema = a
       imageKey: a.string(), // copy under the shared prefix
     }),
     /**
-     * A share code (8 chars, base58). Any signed-in user can open one; the sharer owns it.
+     * A share code (8 chars, base58). Any signed-in user who has the code can open it, through getSharedRecipe: the
+     * model itself is closed, so nobody can list other people's links or write the credit on one. The sharer can see
+     * their links and delete them.
      *
      * Saving a shared recipe (F9) creates a new Recipe owned by the receiver: a copy of `snapshot`, with
      * `creator` = `originalCreator`, `sharedBy` = `sharer`, `source` = { type: SHARED, shareCode,
      * originRecipeId: sourceRecipeId } and `sharedFromCode` = code. The sharer's recipe is never touched,
      * and the receiver's copy is theirs to edit or delete. If `recipeByOwnerShareCode` already finds a copy,
-     * the app opens it instead of saving a duplicate. `addCount` is bumped by the accept-share resolver,
+     * that is opened instead of saving a duplicate. `addCount` is bumped by the accept-share resolver,
      * not by recipients directly.
      */
     ShareLink: a
@@ -622,7 +628,39 @@ const schema = a
       })
       .identifier(['code'])
       .secondaryIndexes((index) => [index('ownerId').sortKeys(['createdAt']).queryField('sharesBySharer')])
-      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub'), allow.authenticated().to(['read'])]),
+      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub').to(['read', 'delete'])]),
+
+    /** What someone opening a link sees before adding the recipe. People are shown by name and handle only. */
+    SharedRecipe: a.customType({
+      code: a.string().required(),
+      snapshot: a.ref('RecipeSnapshot').required(),
+      creator: a.ref('CreatorRef').required(),
+      sharer: a.ref('CreatorRef').required(),
+      mine: a.boolean().required(), // the caller's own link
+      savedRecipeId: a.string(), // already in the caller's book
+    }),
+    ShareCode: a.customType({ code: a.string().required() }),
+    AcceptedShare: a.customType({ recipeId: a.string().required(), alreadySaved: a.boolean().required() }),
+    /** Makes a link to one of the caller's recipes. (`createShareLink` is the model's own mutation, closed to the app.) */
+    shareRecipe: a
+      .mutation()
+      .arguments({ recipeId: a.id().required(), includeNotes: a.boolean() })
+      .returns(a.ref('ShareCode'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(sharing)),
+    getSharedRecipe: a
+      .query()
+      .arguments({ code: a.string().required() })
+      .returns(a.ref('SharedRecipe'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(sharing)),
+    /** Adds a copy to the caller's book, or finds the one they already have. */
+    acceptShare: a
+      .mutation()
+      .arguments({ code: a.string().required() })
+      .returns(a.ref('AcceptedShare'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(sharing)),
 
     // ───────────── F11: meal planner (stretch) ─────────────
     PlanSource: a.enum(['MANUAL', 'AGENT']),
@@ -651,6 +689,7 @@ const schema = a
     allow.resource(dailyTotals),
     allow.resource(reminderSync),
     allow.resource(reminderDispatch),
+    allow.resource(sharing),
   ]);
 
 export type Schema = ClientSchema<typeof schema>;

@@ -21,6 +21,8 @@ POST /chat   Authorization: Bearer <Cognito access token>
 POST /actions/{id}/confirm   the cook tapped Confirm on a card with an actionId → {state, log: {id, date, mealType}}
 POST /actions/{id}/cancel    … or Not now → {state}
   401 not signed in, 410 expired, already used or not theirs.
+GET /r/{code}   the page a shared recipe's link opens: a button into the app. Chat apps only make https links
+  tappable, and this is the app's one public address. It says nothing about the recipe: that needs signing in.
 GET /health  readiness check for the Web Adapter.
 """
 
@@ -33,12 +35,13 @@ from contextlib import asynccontextmanager
 from typing import Literal
 
 from fastapi import FastAPI, Header
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 from services.agent import actions, auth, quota, store, turn, voice
 from services.agent.voice import VoiceIn
 from services.shared.appsync import load_secrets
+from services.sharing.handler import CODE
 
 log = logging.getLogger("agent")
 logging.basicConfig(level=logging.INFO)
@@ -71,6 +74,26 @@ def problem(status: int, message: str) -> JSONResponse:
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
+
+
+SHARE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>A recipe for you · Supermom</title><meta property="og:title" content="A recipe for you on Supermom">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FFFBF7;color:#2A1A1E;
+font:16px/1.5 system-ui,sans-serif}main{max-width:20rem;padding:2rem;text-align:center}h1{font-size:1.4rem;color:#5E1228}
+a{display:block;padding:.9rem;border-radius:999px;background:#8A1C3B;color:#fff;font-weight:600;text-decoration:none}
+p{color:#6E5A5F}b{color:#2A1A1E;letter-spacing:.08em;user-select:all}</style></head><body><main>
+<h1>Someone shared a recipe with you</h1><p>Open it in Supermom to see it and add it to your book.</p>
+<a href="supermom://r/%s">Open in Supermom</a>
+<p>Button not working? In the app, go to Recipes, tap + and enter this code:<br><b>%s</b></p></main></body></html>"""
+
+
+@app.get("/r/{code}")
+def share_page(code: str):
+    if not CODE.fullmatch(code):
+        return problem(404, "That link isn't right.")
+    return HTMLResponse(SHARE_PAGE % (code, code), headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'", "Cache-Control": "public, max-age=86400"})
 
 
 @app.post("/actions/{action_id}/{what}")

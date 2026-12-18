@@ -2,7 +2,7 @@ import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +12,7 @@ import { NetworkBanner } from '@/components/NetworkBanner';
 import { Button, EmptyState, ToastProvider } from '@/components/ui';
 import { configureAmplify } from '@/lib/amplify';
 import { useNotifications } from '@/lib/notifications';
+import { onPendingShare, pendingShare, setPendingShare } from '@/lib/pending-share';
 import { SessionProvider, useSession } from '@/providers/SessionProvider';
 import { colors, spacing } from '@/theme/tokens';
 
@@ -55,6 +56,14 @@ function RootNavigator() {
     if (ready && hasShareIntent) router.push({ pathname: '/recipe/import', params: { shared: '1' } });
   }, [ready, hasShareIntent]);
 
+  // F9: a shared recipe's link opened the app.
+  const shareCode = useSyncExternalStore(onPendingShare, pendingShare, pendingShare);
+  useEffect(() => {
+    if (!ready || !shareCode) return;
+    setPendingShare(null);
+    router.push({ pathname: '/r/[code]', params: { code: shareCode } });
+  }, [ready, shareCode]);
+
   if (status === 'loading') return null; // splash stays up
 
   // Signed in, but the profile could not be loaded (offline or a server error).
@@ -89,6 +98,7 @@ function RootNavigator() {
         <Stack.Screen name="recipe/import" options={{ ...pushedHeader, title: 'Import a recipe' }} />
         <Stack.Screen name="goal/[id]" options={{ ...pushedHeader, title: 'Goal' }} />
         <Stack.Screen name="goal/edit" options={{ ...pushedHeader, title: 'New goal' }} />
+        <Stack.Screen name="r/[code]" options={{ ...pushedHeader, title: 'Shared recipe' }} />
         <Stack.Screen name="reminders" options={{ ...pushedHeader, title: 'Reminders' }} />
         <Stack.Screen name="chat/[id]" options={{ ...pushedHeader, title: 'Supermom' }} />
       </Stack.Protected>

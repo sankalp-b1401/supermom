@@ -15,6 +15,7 @@ import { agent } from './functions/agent/resource';
 import { importStep, startImport } from './functions/importer/resource';
 import { dailyTotals, quickLog } from './functions/meals/resource';
 import { reminderDispatch, reminderSync } from './functions/reminders/resource';
+import { sharing } from './functions/sharing/resource';
 import { storage } from './storage/resource';
 
 const backend = defineBackend({
@@ -30,6 +31,7 @@ const backend = defineBackend({
   dailyTotals,
   reminderSync,
   reminderDispatch,
+  sharing,
 });
 
 // DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
@@ -223,6 +225,17 @@ syncFn.addToRolePolicy(
 syncFn.addToRolePolicy(new PolicyStatement({ actions: ['iam:PassRole'], resources: [schedulerRole.roleArn] }));
 dispatchFn.addToRolePolicy(new PolicyStatement({ actions: ['scheduler:DeleteSchedule'], resources: [schedules] }));
 
+// ───────────── F9: sharing ─────────────
+// A shared recipe gets its own copy of the cover photo under recipe-photos/shared/, which every signed-in user can read
+// and no app user can write (it is nobody's identity id).
+const sharingFn = backend.sharing.resources.lambda;
+const shareTable = backend.data.resources.tables['ShareLink'];
+backend.sharing.addEnvironment('GRAPHQL_URL', graphqlUrl);
+backend.sharing.addEnvironment('SHARE_TABLE', shareTable.tableName);
+backend.sharing.addEnvironment('MEDIA_BUCKET', bucket.bucketName);
+shareTable.grantWriteData(sharingFn); // the atomic "added by" count
+bucket.grantRead(sharingFn, 'recipe-photos/*');
+bucket.grantPut(sharingFn, 'recipe-photos/shared/*');
 
 // P3-4: a Bedrock Guardrail screens every message and every reply. The agent calls ApplyGuardrail itself, which works
 // with any model (Gemini today), so the same guardrail stays when the agent moves to Bedrock. Strengths are tuned

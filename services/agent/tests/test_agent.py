@@ -347,3 +347,7 @@ def test_card_answers(monkeypatch):
     assert c.post("/actions/a1/delete", headers=good).status_code == 422
 
 
+def test_share_page_only_takes_real_codes():
+    res = client().get("/r/Ab3dEf9h")
+    assert res.status_code == 200 and 'href="supermom://r/Ab3dEf9h"' in res.text
+    assert client().get("/r/%3Cscript%3E").status_code == 404

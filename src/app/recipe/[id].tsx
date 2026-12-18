@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MealSheet } from '@/components/meals/MealSheet';
 import { RecipeArt } from '@/components/recipes/RecipeArt';
+import { ShareSheet } from '@/components/recipes/ShareSheet';
 import { ICON_STROKE } from '@/components/TabBar';
 import { Button, EmptyState, Input, Sheet, Text, toast } from '@/components/ui';
 import { localDate } from '@/lib/goal-progress';
@@ -296,6 +297,7 @@ export default function RecipeDetailScreen() {
   const [editingNotes, setEditingNotes] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     if (cached || !id) return;
@@ -490,9 +492,12 @@ export default function RecipeDetailScreen() {
         top={menuTop}
         onClose={() => setMenuOpen(false)}
         onEdit={() => router.push({ pathname: '/recipe/edit', params: { id: recipe.id } })}
-        onShare={() => toast('Sharing recipes is coming soon.')}
+        onShare={() => (recipe.status === 'DRAFT' ? toast('Save this draft to your book first.') : setSharing(true))}
         onDelete={() => setConfirmDelete(true)}
       />
+
+      <ShareSheet recipe={recipe} visible={sharing} onClose={() => setSharing(false)} />
+
       <MealSheet draft={mealDraft} onClose={() => setMealDraft(null)} />
 
       <NotesSheet key={`${recipe.id}-${editingNotes}`} recipe={recipe} visible={editingNotes} onClose={() => setEditingNotes(false)} />

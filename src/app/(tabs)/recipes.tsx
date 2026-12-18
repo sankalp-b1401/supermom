@@ -4,6 +4,7 @@ import { ChevronDown, Clock, Heart, Plus, Search, SlidersHorizontal, X } from 'l
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
+import { CodeSheet } from '@/components/recipes/CodeSheet';
 import { RecipeArt } from '@/components/recipes/RecipeArt';
 import { CARD_IMAGE_HEIGHT, RecipeCard } from '@/components/recipes/RecipeCard';
 import { ADD_OPTIONS, UnfinishedDot, useAddOption } from '@/components/AddRecipeCard';
@@ -145,6 +146,7 @@ export default function RecipesScreen() {
   const tabInset = useTabBarInset();
   const [filter, setFilter] = useState<BookFilter>(NO_FILTER);
   const [adding, setAdding] = useState(false);
+  const [enteringCode, setEnteringCode] = useState(false);
   const addOption = useAddOption(); // the red dots, and continue-or-new for an unfinished chat
   const [panelOpen, setPanelOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
@@ -383,8 +385,18 @@ export default function RecipesScreen() {
               </View>
             </Pressable>
           ))}
+          <Button
+            title="I have a share code"
+            variant="ghost"
+            fullWidth
+            onPress={() => {
+              setAdding(false);
+              setEnteringCode(true);
+            }}
+          />
         </View>
       </Sheet>
+      <CodeSheet visible={enteringCode} onClose={() => setEnteringCode(false)} />
       {addOption.sheet}
     </Screen>
   );
