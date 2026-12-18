@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { BackHandler, View } from 'react-native';
 
-import { FormScreen } from '@/components/FormScreen';
-import { Mascot } from '@/components/Mascot';
+import { Mast, Page, Pair, TopBar } from '@/components/Page';
 import {
   CuisineFields,
   cuisineChanges,
@@ -14,7 +12,7 @@ import {
   kitchenChanges,
   type ProfileDraft,
 } from '@/components/profile/ProfileFields';
-import { Button, Input, Text, toast } from '@/components/ui';
+import { Button, Input, Link, Meter, Text, toast, type ArtName } from '@/components/ui';
 import {
   claimHandle,
   deviceTimezone,
@@ -30,28 +28,18 @@ import { colors, spacing } from '@/theme/tokens';
 
 /**
  * First-run setup. Step 1 (name + handle) is needed for sharing recipes. Steps 2–4 (diet, cuisine,
- * kitchen) are optional: each has "Skip", and "Set up later" skips all of them. Every step saves as
+ * kitchen) are optional: each has "Skip", and "Finish later" skips all of them. Every step saves as
  * soon as it is completed, so quitting half-way keeps what was entered.
  */
-const STEPS = [
-  { title: "Hi! What should I call you?", subtitle: 'Your handle shows as the creator on recipes you share.' },
-  { title: 'Anything I should know about what you eat?', subtitle: 'I will never suggest food you are allergic to.' },
-  { title: 'Which food tastes like home?', subtitle: 'I will keep it in mind when you ask for ideas.' },
-  { title: 'What does your kitchen have?', subtitle: 'So I only suggest recipes you can actually cook.' },
+const STEPS: { title: string; subtitle: string; art: ArtName }[] = [
+  { title: 'What should\nI call you?', subtitle: 'Your handle credits you on shared recipes.', art: 'envelope' },
+  { title: 'What do\nyou eat?', subtitle: 'Check ingredients for allergens before cooking.', art: 'basket' },
+  { title: 'What feels\nlike home?', subtitle: 'Choose one home cuisine and any favourites.', art: 'bowls' },
+  { title: 'How do\nyou cook?', subtitle: 'I’ll plan around your kitchen and household.', art: 'cooker' },
 ];
 
-function Dots({ step }: { step: number }) {
-  return (
-    <View style={styles.dots} accessibilityLabel={`Step ${step + 1} of ${STEPS.length}`}>
-      {STEPS.map((_, i) => (
-        <View key={i} style={[styles.dot, i <= step && styles.dotOn]} />
-      ))}
-    </View>
-  );
-}
-
 export default function OnboardingScreen() {
-  const { profile, setProfile } = useSession();
+  const { profile, setProfile, signOut } = useSession();
   // Resume on step 2 if name + handle were already saved in an earlier session.
   const [step, setStep] = useState(profile?.handle ? 1 : 0);
   const [name, setName] = useState(profile?.displayName ?? '');
@@ -59,6 +47,16 @@ export default function OnboardingScreen() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<ProfileDraft>(() => draftFromProfile(profile));
   const [busy, setBusy] = useState(false);
+
+  // The phone's Back button goes to the step before.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step === 0) return false;
+      setStep(step - 1);
+      return true;
+    });
+    return () => sub.remove();
+  }, [step]);
 
   if (!profile) return null;
   const set = (patch: Partial<ProfileDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -105,7 +103,10 @@ export default function OnboardingScreen() {
         await save({ ...changes, onboardingComplete: true, onboardingSkipped: skip || undefined });
         toast({ message: `Welcome to Supermom, ${name.split(' ')[0] || 'friend'}!`, kind: 'success' });
       } else {
-        if (Object.keys(changes).length) await save(changes);
+        if (Object.keys(changes).length) {
+          await save(changes);
+          if (changes.allergies) set({ allergies: changes.allergies as string[], otherAllergy: '' });
+        }
         setStep(step + 1);
       }
     } catch (err) {
@@ -126,79 +127,56 @@ export default function OnboardingScreen() {
     }
   }
 
-  const header = (
-    <View style={styles.header}>
-      <Dots step={step} />
-      {step > 0 && (
-        <Pressable accessibilityRole="button" onPress={skipAll} disabled={busy} hitSlop={10}>
-          <Text variant="small" color="muted" style={{ fontWeight: '600' }}>
-            Set up later
-          </Text>
-        </Pressable>
-      )}
-    </View>
-  );
-
-  const top = (
-    <View style={{ gap: spacing.md }}>
-      {header}
-      <Mascot size={step === 0 ? 96 : 64} pose={step === 0 ? 'default' : 'pointing'} />
-    </View>
-  );
-
+  const at = STEPS[step];
+  const last = step === STEPS.length - 1;
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
-      <FormScreen
-        top={top}
-        title={STEPS[step].title}
-        subtitle={STEPS[step].subtitle}
-        footer={
-          step === 0 ? (
-            <Button title="Continue" fullWidth loading={busy} onPress={saveIdentity} />
-          ) : (
-            <View style={styles.footerRow}>
-              <Button title="Back" variant="ghost" disabled={busy} onPress={() => setStep(step - 1)} />
-              <View style={{ flex: 1 }} />
-              <Button title="Skip" variant="secondary" disabled={busy} onPress={() => next(true)} />
-              <Button title={step === STEPS.length - 1 ? 'Finish' : 'Next'} loading={busy} onPress={() => next(false)} />
-            </View>
-          )
-        }>
-        {step === 0 && (
-          <>
-            <Input
-              label="Your name"
-              placeholder="Aarav"
-              value={name}
-              onChangeText={setName}
-              error={errors.name}
-              autoComplete="name"
-            />
-            <Input
-              label="Handle"
-              placeholder="@aarav"
-              value={handle ? `@${normaliseHandle(handle)}` : ''}
-              onChangeText={(t) => setHandle(normaliseHandle(t))}
-              error={errors.handle}
-              hint={HANDLE_RULE}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </>
-        )}
-        {step === 1 && <DietFields draft={draft} set={set} />}
-        {step === 2 && <CuisineFields draft={draft} set={set} />}
-        {step === 3 && <KitchenFields draft={draft} set={set} />}
-      </FormScreen>
-    </SafeAreaView>
+    <Page
+      key={step}
+      panel
+      top={
+        <TopBar
+          label="Make it yours"
+          onBack={step ? () => setStep(step - 1) : null}
+          right={step ? <Link title="Finish later" disabled={busy} onPress={skipAll} /> : <Link title="Sign out" onPress={signOut} />}
+        />
+      }
+      header={
+        <View style={{ backgroundColor: colors.cream }}>
+          <Mast tone="cream" eyebrow={`0${step + 1} / 0${STEPS.length}`} title={at.title} art={at.art} />
+          <View style={{ paddingHorizontal: spacing.gutter, paddingBottom: 17 }}>
+            <Meter progress={(step + 1) / STEPS.length} label={`Step ${step + 1} of ${STEPS.length}`} />
+          </View>
+        </View>
+      }
+      footer={
+        step === 0 ? (
+          <Button title="Continue" fullWidth loading={busy} onPress={saveIdentity} />
+        ) : (
+          <Pair>
+            <Button title="Skip" variant="secondary" grow disabled={busy} onPress={() => next(true)} />
+            <Button title={last ? 'Finish' : 'Continue'} grow loading={busy} onPress={() => next(false)} />
+          </Pair>
+        )
+      }>
+      <Text color="muted">{at.subtitle}</Text>
+      {step === 0 && (
+        <>
+          <Input label="Your name" placeholder="Asha" value={name} onChangeText={setName} error={errors.name} autoComplete="name" />
+          <Input
+            label="Handle"
+            placeholder="@asha_cooks"
+            value={handle ? `@${normaliseHandle(handle)}` : ''}
+            onChangeText={(t) => setHandle(normaliseHandle(t))}
+            error={errors.handle}
+            hint={HANDLE_RULE}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+        </>
+      )}
+      {step === 1 && <DietFields draft={draft} set={set} />}
+      {step === 2 && <CuisineFields draft={draft} set={set} />}
+      {step === 3 && <KitchenFields draft={draft} set={set} />}
+    </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 24, height: 6, borderRadius: 3, backgroundColor: colors.line },
-  dotOn: { backgroundColor: colors.maroon },
-  footerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});

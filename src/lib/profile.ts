@@ -6,7 +6,7 @@ export type Profile = Schema['UserProfile']['type'];
 export type ProfileUpdate = Omit<Schema['UserProfile']['updateType'], 'userId'>;
 export type Diet = NonNullable<Profile['diet']>;
 
-export const HANDLE_RULE = '3–20 characters: lowercase letters, numbers and _';
+export const HANDLE_RULE = '3–20 characters. Use lowercase letters, digits and underscores.';
 export function normaliseHandle(raw: string) {
   return raw.trim().replace(/^@/, '').toLowerCase();
 }

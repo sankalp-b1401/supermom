@@ -1,9 +1,11 @@
 import { confirmResetPassword, resetPassword } from 'aws-amplify/auth';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { LockKeyhole, Mail } from 'lucide-react-native';
 import { useState } from 'react';
 
-import { FormScreen } from '@/components/FormScreen';
-import { Button, Input, toast } from '@/components/ui';
+import { AuthPage } from '@/components/profile/AuthPage';
+import { CodeField } from '@/components/profile/CodeField';
+import { Button, Input, Link, toast } from '@/components/ui';
 import { authErrorMessage, PASSWORD_HINT, validEmail, validPassword } from '@/lib/auth-errors';
 
 /** Two steps: request a reset code, then set a new password with it. */
@@ -57,52 +59,50 @@ export default function ForgotScreen() {
     }
   }
 
+  if (step === 'request')
+    return (
+      <AuthPage key="request" title="Find your account" art="envelope" note="We’ll send a reset code to your email.">
+        <Input
+          label="Email"
+          icon={Mail}
+          placeholder="you@example.com"
+          value={email}
+          onChangeText={setEmail}
+          error={errors.email}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoComplete="email"
+          onSubmitEditing={request}
+        />
+        <Button title="Send code" fullWidth loading={busy} onPress={request} style={{ marginTop: 8 }} />
+      </AuthPage>
+    );
   return (
-    <>
-      <Stack.Screen options={{ title: 'Reset password' }} />
-      {step === 'request' ? (
-        <FormScreen
-          title="Forgot your password?"
-          subtitle="Enter your email and we'll send you a code to set a new one."
-          footer={<Button title="Send code" fullWidth loading={busy} onPress={request} />}>
-          <Input
-            label="Email"
-            placeholder="you@example.com"
-            value={email}
-            onChangeText={setEmail}
-            error={errors.email}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-          />
-        </FormScreen>
-      ) : (
-        <FormScreen
-          title="Set a new password"
-          subtitle={`Enter the code we sent to ${email.trim().toLowerCase()}.`}
-          footer={<Button title="Change password" fullWidth loading={busy} onPress={confirm} />}>
-          <Input
-            label="Code"
-            placeholder="123456"
-            value={code}
-            onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-            error={errors.code}
-            keyboardType="number-pad"
-            autoComplete="one-time-code"
-            maxLength={6}
-          />
-          <Input
-            label="New password"
-            value={password}
-            onChangeText={setPassword}
-            error={errors.password}
-            hint={PASSWORD_HINT}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="new-password"
-          />
-        </FormScreen>
-      )}
-    </>
+    <AuthPage
+      key="confirm"
+      title="New password"
+      art="envelope"
+      note={`Enter the code sent to ${email.trim().toLowerCase()}.`}
+      onBack={() => {
+        setErrors({});
+        setStep('request');
+      }}>
+      <CodeField value={code} onChange={setCode} error={errors.code} />
+      <Input
+        label="New password"
+        icon={LockKeyhole}
+        placeholder="Enter password"
+        value={password}
+        onChangeText={setPassword}
+        error={errors.password}
+        hint={PASSWORD_HINT}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete="new-password"
+        onSubmitEditing={confirm}
+      />
+      <Button title="Change password" fullWidth loading={busy} onPress={confirm} style={{ marginTop: 8 }} />
+      <Link title="Send a new code" disabled={busy} onPress={request} />
+    </AuthPage>
   );
 }

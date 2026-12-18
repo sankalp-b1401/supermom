@@ -1,12 +1,11 @@
 import { resendSignUpCode, signIn, signUp } from 'aws-amplify/auth';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import { LockKeyhole, Mail } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
 
-import { FormScreen } from '@/components/FormScreen';
-import { Button, Input, Text, toast } from '@/components/ui';
+import { AuthPage } from '@/components/profile/AuthPage';
+import { Button, Input, Link, toast } from '@/components/ui';
 import { authErrorMessage, PASSWORD_HINT, validEmail, validPassword } from '@/lib/auth-errors';
-import { spacing } from '@/theme/tokens';
 
 type Mode = 'signin' | 'signup';
 
@@ -66,76 +65,59 @@ export default function EmailScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen options={{ title: signup ? 'Create account' : 'Sign in' }} />
-      <FormScreen
-        title={signup ? 'Create your account' : 'Welcome back'}
-        subtitle={signup ? "We'll email you a 6-digit code to confirm it's you." : 'Sign in with your email.'}
-        footer={
-          <Button title={signup ? 'Create account' : 'Sign in'} fullWidth loading={busy} onPress={submit} />
-        }>
-        {signup && (
-          <Input
-            label="Your name"
-            placeholder="Aarav"
-            value={name}
-            onChangeText={setName}
-            error={errors.name}
-            autoComplete="name"
-            textContentType="name"
-            returnKeyType="next"
-          />
-        )}
+    <AuthPage
+      title={signup ? 'Join Supermom' : 'Welcome back'}
+      art={signup ? 'book' : 'handi'}
+      note={signup ? 'Start your family recipe book.' : 'Your recipes are right where you left them.'}>
+      {signup && (
         <Input
-          label="Email"
-          placeholder="you@example.com"
-          value={email}
-          onChangeText={setEmail}
-          error={errors.email}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoComplete="email"
-          textContentType="emailAddress"
+          label="Your name"
+          placeholder="Asha"
+          value={name}
+          onChangeText={setName}
+          error={errors.name}
+          autoComplete="name"
+          textContentType="name"
+          returnKeyType="next"
         />
-        <Input
-          label="Password"
-          placeholder={signup ? 'Create a password' : 'Your password'}
-          value={password}
-          onChangeText={setPassword}
-          error={errors.password}
-          hint={signup ? PASSWORD_HINT : undefined}
-          secureTextEntry
-          autoCapitalize="none"
-          autoComplete={signup ? 'new-password' : 'current-password'}
-          textContentType={signup ? 'newPassword' : 'password'}
-          onSubmitEditing={submit}
-        />
-        {!signup && (
-          <Pressable
-            onPress={() => router.push({ pathname: '/forgot', params: { email: email.trim().toLowerCase() } })}
-            hitSlop={8}
-            style={{ alignSelf: 'flex-end' }}>
-            <Text variant="small" color="maroon" style={{ fontWeight: '700' }}>
-              Forgot password?
-            </Text>
-          </Pressable>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setErrors({});
-            setMode(signup ? 'signin' : 'signup');
-          }}
-          hitSlop={8}
-          style={{ alignSelf: 'center', paddingTop: spacing.md }}>
-          <Text variant="small" color="muted">
-            {signup ? 'Already have an account? ' : 'New to Supermom? '}
-            <Text variant="small" color="maroon" style={{ fontWeight: '700' }}>
-              {signup ? 'Sign in' : 'Create an account'}
-            </Text>
-          </Text>
-        </Pressable>
-      </FormScreen>
-    </>
+      )}
+      <Input
+        label="Email"
+        icon={Mail}
+        placeholder="you@example.com"
+        value={email}
+        onChangeText={setEmail}
+        error={errors.email}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoComplete="email"
+        textContentType="emailAddress"
+      />
+      <Input
+        label="Password"
+        icon={LockKeyhole}
+        placeholder="Enter password"
+        value={password}
+        onChangeText={setPassword}
+        error={errors.password}
+        hint={signup ? PASSWORD_HINT : undefined}
+        secureTextEntry
+        autoCapitalize="none"
+        autoComplete={signup ? 'new-password' : 'current-password'}
+        textContentType={signup ? 'newPassword' : 'password'}
+        onSubmitEditing={submit}
+      />
+      {!signup && (
+        <Link title="Forgot password?" onPress={() => router.push({ pathname: '/forgot', params: { email: email.trim().toLowerCase() } })} />
+      )}
+      <Button title={signup ? 'Create account' : 'Sign in'} fullWidth loading={busy} onPress={submit} style={{ marginTop: 8 }} />
+      <Link
+        title={signup ? 'Sign in instead' : 'Create account'}
+        onPress={() => {
+          setErrors({});
+          setMode(signup ? 'signin' : 'signup');
+        }}
+      />
+    </AuthPage>
   );
 }

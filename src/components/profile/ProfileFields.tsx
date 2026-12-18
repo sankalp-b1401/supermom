@@ -1,14 +1,14 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Chip, Icon, Input, Text } from '@/components/ui';
+import { Chip, Chips, Input, Stepper, Text } from '@/components/ui';
 import type { Diet, Profile } from '@/lib/profile';
-import { colors, radii, spacing } from '@/theme/tokens';
 
 /** Editable copy of the optional profile answers, shared by onboarding and settings. */
 export type ProfileDraft = {
   diet: Diet | null;
   allergies: string[];
+  /** Typed into "Other allergies" and not added yet. Saving adds it, so an allergy is never lost. */
+  otherAllergy: string;
   dislikes: string;
   homeCuisine: string | null;
   favouriteCuisines: string[];
@@ -75,6 +75,7 @@ export function draftFromProfile(p: Profile | null): ProfileDraft {
   return {
     diet: p?.diet ?? null,
     allergies: (p?.allergies ?? []).filter((x): x is string => !!x),
+    otherAllergy: '',
     dislikes: (p?.dislikes ?? []).filter(Boolean).join(', '),
     homeCuisine: p?.homeCuisine ?? null,
     favouriteCuisines: (p?.favouriteCuisines ?? []).filter((x): x is string => !!x),
@@ -99,10 +100,21 @@ const num = (s: string) => {
   return s.trim() && Number.isFinite(n) && n > 0 ? n : null;
 };
 
+/** The allergies with whatever is still in the "Other allergies" field. */
+const allAllergies = (d: ProfileDraft) => {
+  const more = d.otherAllergy
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s && !d.allergies.some((a) => a.toLowerCase() === s.toLowerCase()))
+    // "peanuts" is the Peanuts chip.
+    .map((s) => ALLERGIES.find((a) => a.toLowerCase() === s.toLowerCase()) ?? s);
+  return [...d.allergies, ...new Set(more)];
+};
+
 export function dietChanges(d: ProfileDraft) {
   return {
     diet: d.diet,
-    allergies: d.allergies,
+    allergies: allAllergies(d),
     dislikes: d.dislikes
       .split(',')
       .map((s) => s.trim())
@@ -141,34 +153,24 @@ export function bodyChanges(d: ProfileDraft) {
 
 type FieldProps = { draft: ProfileDraft; set: (patch: Partial<ProfileDraft>) => void };
 
-function Label({ children, hint }: { children: string; hint?: string }) {
+function Choice({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <View style={{ gap: 2, marginTop: spacing.sm }}>
-      <Text variant="bodyStrong">{children}</Text>
-      {hint && (
-        <Text variant="small" color="muted">
-          {hint}
-        </Text>
-      )}
+    <View style={{ gap: 8 }}>
+      <Text variant="label" accessibilityRole="header">
+        {label}
+      </Text>
+      <Chips>{children}</Chips>
     </View>
   );
 }
 
-function Wrap({ children }: { children: React.ReactNode }) {
-  return <View style={styles.wrap}>{children}</View>;
-}
-
-function toggle(list: string[], v: string) {
-  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
-}
+const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 export function DietFields({ draft, set }: FieldProps) {
-  const [other, setOther] = useState('');
   const custom = draft.allergies.filter((a) => !ALLERGIES.includes(a));
   return (
     <>
-      <Label>Diet</Label>
-      <Wrap>
+      <Choice label="Diet">
         {DIETS.map((d) => (
           <Chip
             key={d.value}
@@ -177,32 +179,28 @@ export function DietFields({ draft, set }: FieldProps) {
             onPress={() => set({ diet: draft.diet === d.value ? null : d.value })}
           />
         ))}
-      </Wrap>
-      <Label hint="Supermom will never suggest these.">Allergies</Label>
-      <Wrap>
+      </Choice>
+      <Choice label="Allergies">
         {[...ALLERGIES, ...custom].map((a) => (
-          <Chip
-            key={a}
-            label={a}
-            icon={draft.allergies.includes(a) ? 'check' : undefined}
-            selected={draft.allergies.includes(a)}
-            onPress={() => set({ allergies: toggle(draft.allergies, a) })}
-          />
+          <Chip key={a} multi label={a} selected={draft.allergies.includes(a)} onPress={() => set({ allergies: toggle(draft.allergies, a) })} />
         ))}
-      </Wrap>
+      </Choice>
       <Input
-        placeholder="Something else? Type it and press enter"
-        value={other}
-        onChangeText={setOther}
+        label="Other allergies"
+        placeholder="Add another allergy"
+        value={draft.otherAllergy}
+        onChangeText={(t) => set({ otherAllergy: t })}
         returnKeyType="done"
-        onSubmitEditing={() => {
-          const v = other.trim();
-          if (v && !draft.allergies.includes(v)) set({ allergies: [...draft.allergies, v] });
-          setOther('');
-        }}
+        submitBehavior="submit"
+        onSubmitEditing={() => set({ allergies: allAllergies(draft), otherAllergy: '' })}
       />
-      <Label hint="Separate with commas.">Foods you dislike</Label>
-      <Input placeholder="Karela, mushrooms" value={draft.dislikes} onChangeText={(t) => set({ dislikes: t })} />
+      <Input
+        label="Foods you dislike"
+        hint="Separate with commas."
+        placeholder="Karela, mushrooms"
+        value={draft.dislikes}
+        onChangeText={(t) => set({ dislikes: t })}
+      />
     </>
   );
 }
@@ -210,8 +208,7 @@ export function DietFields({ draft, set }: FieldProps) {
 export function CuisineFields({ draft, set }: FieldProps) {
   return (
     <>
-      <Label hint="The food that tastes like home.">Home cuisine</Label>
-      <Wrap>
+      <Choice label="Home cuisine">
         {HOME_CUISINES.map((c) => (
           <Chip
             key={c}
@@ -220,61 +217,57 @@ export function CuisineFields({ draft, set }: FieldProps) {
             onPress={() => set({ homeCuisine: draft.homeCuisine === c ? null : c })}
           />
         ))}
-      </Wrap>
-      <Label hint="Pick any.">Cuisines you love</Label>
-      <Wrap>
+      </Choice>
+      <Choice label="Cuisines you love">
         {FAV_CUISINES.map((c) => (
           <Chip
             key={c}
+            multi
             label={c}
-            icon={draft.favouriteCuisines.includes(c) ? 'check' : undefined}
             selected={draft.favouriteCuisines.includes(c)}
             onPress={() => set({ favouriteCuisines: toggle(draft.favouriteCuisines, c) })}
           />
         ))}
-      </Wrap>
+      </Choice>
     </>
   );
 }
 
-function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+function Count({ title, note, label, value, min, max, onChange }: { title: string; note?: string; label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
   return (
-    <View style={styles.stepper} accessibilityLabel={`${label}: ${value}`}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Fewer ${label}`}
-        disabled={value <= min}
-        onPress={() => onChange(Math.max(min, value - 1))}
-        style={[styles.stepBtn, value <= min && { opacity: 0.4 }]}>
-        <Icon name="remove" size={20} color="maroon" />
-      </Pressable>
-      <Text variant="heading" style={{ minWidth: 28, textAlign: 'center' }}>
-        {value}
-      </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`More ${label}`}
-        disabled={value >= max}
-        onPress={() => onChange(Math.min(max, value + 1))}
-        style={[styles.stepBtn, value >= max && { opacity: 0.4 }]}>
-        <Icon name="add" size={20} color="maroon" />
-      </Pressable>
+    <View style={styles.row}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="bodyStrong">{title}</Text>
+        {note && (
+          <Text variant="small" color="muted">
+            {note}
+          </Text>
+        )}
+      </View>
+      <Stepper
+        label={label}
+        value={String(value)}
+        minusDisabled={value <= min}
+        plusDisabled={value >= max}
+        onMinus={() => onChange(value - 1)}
+        onPlus={() => onChange(value + 1)}
+      />
     </View>
   );
 }
 
+const APPLIANCES = [
+  { key: 'pressureCooker', label: 'Pressure cooker' },
+  { key: 'microwave', label: 'Microwave' },
+  { key: 'oven', label: 'Oven / OTG' },
+  { key: 'airFryer', label: 'Air fryer' },
+  { key: 'mixer', label: 'Mixer grinder' },
+] as const;
+
 export function KitchenFields({ draft, set }: FieldProps) {
-  const appliances: { key: keyof ProfileDraft; label: string }[] = [
-    { key: 'pressureCooker', label: 'Pressure cooker' },
-    { key: 'microwave', label: 'Microwave' },
-    { key: 'oven', label: 'Oven / OTG' },
-    { key: 'airFryer', label: 'Air fryer' },
-    { key: 'mixer', label: 'Mixer grinder' },
-  ];
   return (
     <>
-      <Label>Cooktop</Label>
-      <Wrap>
+      <Choice label="Cooktop">
         {COOKTOPS.map((c) => (
           <Chip
             key={c.value}
@@ -283,40 +276,24 @@ export function KitchenFields({ draft, set }: FieldProps) {
             onPress={() => set({ cooktop: draft.cooktop === c.value ? null : c.value })}
           />
         ))}
-      </Wrap>
+      </Choice>
       {draft.cooktop !== 'none' && (
-        <View style={styles.row}>
-          <Text style={{ flex: 1 }}>Burners</Text>
-          <Stepper label="burners" value={draft.burners} min={1} max={6} onChange={(n) => set({ burners: n })} />
-        </View>
+        <Count title="Burners" label="burners" value={draft.burners} min={1} max={6} onChange={(n) => set({ burners: n })} />
       )}
-      <Label>Appliances</Label>
-      <Wrap>
-        {appliances.map((a) => (
-          <Chip
-            key={a.key}
-            label={a.label}
-            icon={draft[a.key] ? 'check' : undefined}
-            selected={!!draft[a.key]}
-            onPress={() => set({ [a.key]: !draft[a.key] } as Partial<ProfileDraft>)}
-          />
+      <Choice label="Appliances">
+        {APPLIANCES.map((a) => (
+          <Chip key={a.key} multi label={a.label} selected={draft[a.key]} onPress={() => set({ [a.key]: !draft[a.key] })} />
         ))}
-      </Wrap>
-      <View style={[styles.row, { marginTop: spacing.sm }]}>
-        <View style={{ flex: 1 }}>
-          <Text variant="bodyStrong">People you cook for</Text>
-          <Text variant="small" color="muted">
-            Including you
-          </Text>
-        </View>
-        <Stepper
-          label="people"
-          value={draft.householdSize}
-          min={1}
-          max={12}
-          onChange={(n) => set({ householdSize: n })}
-        />
-      </View>
+      </Choice>
+      <Count
+        title="People you cook for"
+        note="Including you"
+        label="people"
+        value={draft.householdSize}
+        min={1}
+        max={12}
+        onChange={(n) => set({ householdSize: n })}
+      />
     </>
   );
 }
@@ -324,10 +301,7 @@ export function KitchenFields({ draft, set }: FieldProps) {
 export function BodyStatsFields({ draft, set }: FieldProps) {
   return (
     <>
-      <Text variant="small" color="muted">
-        Optional. Used only to suggest goals later. Not medical advice.
-      </Text>
-      <View style={styles.row}>
+      <View style={[styles.row, { alignItems: 'flex-end' }]}>
         <View style={{ flex: 1 }}>
           <Input label="Age" placeholder="21" keyboardType="number-pad" value={draft.age} onChangeText={(t) => set({ age: t.replace(/\D/g, '').slice(0, 3) })} />
         </View>
@@ -338,14 +312,12 @@ export function BodyStatsFields({ draft, set }: FieldProps) {
           <Input label="Weight (kg)" placeholder="65" keyboardType="decimal-pad" value={draft.weightKg} onChangeText={(t) => set({ weightKg: t })} />
         </View>
       </View>
-      <Label>Sex</Label>
-      <Wrap>
+      <Choice label="Sex">
         {SEXES.map((s) => (
           <Chip key={s.value} label={s.label} selected={draft.sex === s.value} onPress={() => set({ sex: draft.sex === s.value ? null : s.value })} />
         ))}
-      </Wrap>
-      <Label>Activity level</Label>
-      <Wrap>
+      </Choice>
+      <Choice label="Activity level">
         {ACTIVITY.map((a) => (
           <Chip
             key={a.value}
@@ -354,23 +326,11 @@ export function BodyStatsFields({ draft, set }: FieldProps) {
             onPress={() => set({ activityLevel: draft.activityLevel === a.value ? null : a.value })}
           />
         ))}
-      </Wrap>
+      </Choice>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  stepBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.pill,
-    borderWidth: 1.5,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

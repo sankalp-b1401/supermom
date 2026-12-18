@@ -1,9 +1,12 @@
 import { autoSignIn, confirmSignUp, resendSignUpCode } from 'aws-amplify/auth';
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { View } from 'react-native';
 
-import { FormScreen } from '@/components/FormScreen';
-import { Button, Input, toast } from '@/components/ui';
+import { goBack } from '@/components/Page';
+import { AuthPage } from '@/components/profile/AuthPage';
+import { CodeField } from '@/components/profile/CodeField';
+import { Button, Link, Text, toast } from '@/components/ui';
 import { authErrorMessage } from '@/lib/auth-errors';
 
 const RESEND_SECONDS = 30;
@@ -60,37 +63,19 @@ export default function VerifyScreen() {
   }
 
   return (
-    <>
-      <Stack.Screen options={{ title: 'Verify email' }} />
-      <FormScreen
-        title="Check your email"
-        subtitle={`We sent a 6-digit code to ${email || 'your email'}. It can take a minute; check spam too.`}
-        footer={
-          <>
-            <Button title="Verify" fullWidth loading={busy} onPress={confirm} />
-            <Button
-              title={wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}
-              variant="ghost"
-              fullWidth
-              disabled={wait > 0}
-              onPress={resend}
-            />
-          </>
-        }>
-        <Input
-          label="Verification code"
-          placeholder="123456"
-          value={code}
-          onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))}
-          error={error}
-          keyboardType="number-pad"
-          autoComplete="one-time-code"
-          textContentType="oneTimeCode"
-          maxLength={6}
-          onSubmitEditing={confirm}
-          style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }}
-        />
-      </FormScreen>
-    </>
+    <AuthPage title={'Check\nyour inbox'} art="envelope" note={`Enter the six digits we sent to ${email || 'your email'}.`}>
+      <CodeField value={code} onChange={setCode} error={error} onSubmit={confirm} />
+      <View style={{ alignItems: 'center', gap: 4 }}>
+        {wait > 0 ? (
+          <Text variant="small" color="muted" style={{ paddingVertical: 8 }}>
+            Resend in {wait}s
+          </Text>
+        ) : (
+          <Link title="Resend code" onPress={resend} />
+        )}
+        <Link title="Change email" onPress={goBack} />
+      </View>
+      <Button title="Verify email" fullWidth loading={busy} onPress={confirm} />
+    </AuthPage>
   );
 }

@@ -28,7 +28,7 @@ export function authErrorMessage(err: unknown): string {
   }
 }
 
-export const PASSWORD_HINT = '8+ characters, with upper and lower case, a number and a symbol.';
+export const PASSWORD_HINT = 'Use 8+ characters with upper and lowercase letters, a number and a symbol.';
 
 export function validEmail(email: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());

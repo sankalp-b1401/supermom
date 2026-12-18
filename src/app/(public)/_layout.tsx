@@ -6,17 +6,5 @@ import { colors } from '@/theme/tokens';
 export const unstable_settings = { initialRouteName: 'welcome' };
 
 export default function PublicLayout() {
-  return (
-    <Stack
-      screenOptions={{
-        headerShown: true,
-        title: '',
-        headerTintColor: colors.maroon,
-        headerStyle: { backgroundColor: colors.background },
-        headerShadowVisible: false,
-        contentStyle: { backgroundColor: colors.background },
-      }}>
-      <Stack.Screen name="welcome" options={{ headerShown: false }} />
-    </Stack>
-  );
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }} />;
 }
