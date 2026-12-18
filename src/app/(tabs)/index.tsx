@@ -1,85 +1,85 @@
-import { Link, router } from "expo-router";
-import { User } from "lucide-react-native";
-import { Pressable, StyleSheet } from "react-native";
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AddRecipeCard } from "@/components/AddRecipeCard";
-import { AskBox } from "@/components/AskBox";
-import { RingsCard } from "@/components/meals/RingsCard";
-import { Screen } from "@/components/Screen";
-import { ICON_STROKE } from "@/components/TabBar";
-import { WinterCard } from "@/components/WinterCard";
-import { EmptyState } from "@/components/ui";
-import { useGoals, useToday } from "@/lib/goals";
-import { dayNutrients, useMealDay } from "@/lib/meals";
-import { useSession } from "@/providers/SessionProvider";
-import { colors } from "@/theme/tokens";
+import { AskBox } from '@/components/AskBox';
+import { HomeGoalsSection } from '@/components/goals/HomeGoalsSection';
+import { MealsStrip } from '@/components/meals/DayTotals';
+import { MethodShortcuts, SaveRecipeSheet, useMethods } from '@/components/recipes/Methods';
+import { TonightsPick } from '@/components/recipes/TonightsPick';
+import { Screen } from '@/components/Screen';
+import { WinterCard } from '@/components/WinterCard';
+import { Avatar, Link, Text } from '@/components/ui';
+import { useGoals, useToday } from '@/lib/goals';
+import { dayNutrients, useMealDay } from '@/lib/meals';
+import { loadFirstPage, useRecipeBook } from '@/lib/recipes';
+import { useSession } from '@/providers/SessionProvider';
 
 function greeting() {
   const h = new Date().getHours();
-  return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  return h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
 }
 
-/** Home: the Ask bar, a card with the four ways to add a recipe, today's rings, Winter Kitchen. */
+/** Home: tonight's dish, the four ways to save a recipe, today's meals, a seasonal idea, their goals, and Ask at the bottom. */
 export default function HomeScreen() {
   const { profile } = useSession();
-  const day = useMealDay(useToday());
+  const today = useToday();
+  const day = useMealDay(today);
   const { items: goals } = useGoals();
-  const first = profile?.displayName?.split(" ")[0];
-  const today = new Date().toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const book = useRecipeBook();
+  const methods = useMethods();
+  const [saving, setSaving] = useState(false);
+  const first = profile?.displayName?.trim().split(/\s+/)[0];
+  const now = new Date();
+  const date = `${now.toLocaleDateString('en-IN', { weekday: 'long' })} / ${now.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}`;
+
+  useEffect(() => {
+    if (book.status === 'idle') void loadFirstPage();
+  }, [book.status]);
+
   return (
-    <Screen
-      compactTitle
-      title={first ? `${greeting()}, ${first}` : greeting()}
-      subtitle={today}
-      right={
-        <Link href="/settings" asChild>
-          <Pressable
-            accessibilityLabel="Profile and settings"
-            hitSlop={6}
-            style={({ pressed }) => [
-              styles.avatar,
-              pressed && { backgroundColor: colors.cream2 },
-            ]}
-          >
-            <User size={22} strokeWidth={ICON_STROKE} color={colors.maroon} />
-          </Pressable>
-        </Link>
-      }
-    >
-      <AskBox />
+    <Screen dock={<AskBox />}>
+      <View style={styles.head}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="eyebrow">{date}</Text>
+          <Text variant="greeting" accessibilityRole="header">
+            {greeting()}
+            {first ? `, ${first}` : ''}.
+          </Text>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Profile" onPress={() => router.push('/settings')}>
+          <Avatar name={first} />
+        </Pressable>
+      </View>
 
-      <AddRecipeCard />
-
-      <RingsCard
-        title="Today"
-        nutrients={dayNutrients(day?.logs)}
-        goals={goals}
-        onPress={() => router.navigate("/log")}
+      <TonightsPick
+        recipes={book.items}
+        today={today}
+        loading={book.status === 'idle' || book.status === 'loading'}
+        onSave={() => setSaving(true)}
       />
+
+      <View style={styles.between}>
+        <Text variant="heading" accessibilityRole="header">
+          Save a recipe
+        </Text>
+        <Link title="All ways" label="All ways to save a recipe" onPress={() => setSaving(true)} />
+      </View>
+      <MethodShortcuts onPick={methods.open} unfinished={methods.unfinished} />
+
+      <MealsStrip nutrients={dayNutrients(day?.logs)} goals={goals} />
 
       <WinterCard />
 
-      <EmptyState
-        title="Let's fill your recipe book"
-        message="Type it, say it, snap mom's handwritten recipe or share a YouTube link. It all ends up here."
-      />
+      <HomeGoalsSection />
+
+      <SaveRecipeSheet visible={saving} onClose={() => setSaving(false)} onPick={methods.open} unfinished={methods.unfinished} />
+      {methods.sheet}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1.5,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, marginBottom: -6 },
 });
