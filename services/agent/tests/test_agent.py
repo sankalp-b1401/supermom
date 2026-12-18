@@ -321,3 +321,29 @@ def test_voice_notes_in_history():
         {"role": "ASSISTANT", "content": "Like this."},
     ])
     assert msgs[0]["content"][0]["text"] == "[voice note] dal kaise banaun"
+
+
+# ───────────── cards and share links ─────────────
+
+def test_card_answers(monkeypatch):
+    Fakes(monkeypatch)
+    seen = []
+
+    def confirm(uid, aid):
+        seen.append((uid, aid))
+        if aid == "old":
+            raise api.actions.ActionGone("This card has expired.")
+        if aid == "bad":
+            raise RuntimeError("AppSync: secret detail")
+        return {"state": "CONFIRMED", "log": {"id": aid}}
+
+    monkeypatch.setattr(api.actions, "confirm", confirm)
+    c, good = client(), {"Authorization": "Bearer good"}
+    assert c.post("/actions/a1/confirm").status_code == 401 and seen == []
+    assert c.post("/actions/a1/confirm", headers=good).json()["state"] == "CONFIRMED" and seen == [("user-1", "a1")]
+    assert c.post("/actions/old/confirm", headers=good).status_code == 410
+    res = c.post("/actions/bad/confirm", headers=good)
+    assert res.status_code == 500 and "secret" not in res.text
+    assert c.post("/actions/a1/delete", headers=good).status_code == 422
+
+

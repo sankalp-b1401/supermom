@@ -78,3 +78,20 @@ def add_message(user_id: str, conversation_id: str, role: str, content: str, *, 
     gql("mutation M($in: UpdateConversationInput!) { updateConversation(input: $in) { id } }",
         {"in": {"id": conversation_id, "lastMessageAt": msg["createdAt"]}})
     return created
+
+
+def mark_card(user_id: str, conversation_id: str | None, action_id: str, state: str) -> bool:
+    """Sets the state of the card with this action, so it still shows as done when the chat is opened again."""
+    for m in reversed(history(conversation_id, 50) if conversation_id else []):
+        cards = [c for c in m.get("cards") or [] if c]
+        if not any(c.get("actionId") == action_id for c in cards):
+            continue
+        out = [{**{k: v for k, v in c.items() if v is not None},
+                **({"state": state} if c.get("actionId") == action_id else {})} for c in cards]
+        msg = gql("query Q($id: ID!) { getChatMessage(id: $id) { id ownerId } }", {"id": m["id"]})["getChatMessage"]
+        if not msg or msg.get("ownerId") != user_id:
+            return False
+        gql(f"mutation M($in: UpdateChatMessageInput!) {{ updateChatMessage(input: $in) {{ {MSG_FIELDS} }} }}",
+            {"in": {"id": m["id"], "cards": out}})
+        return True
+    return False

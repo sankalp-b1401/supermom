@@ -15,14 +15,14 @@ const WEB_ADAPTER_VERSION = 30;
 
 /**
  * F5 Supermom agent (Python, services/agent): FastAPI under uvicorn, behind the Lambda Web Adapter so a Function
- * URL can stream the reply (Python Lambdas can't stream on their own). The zip (services/ + Linux wheels + run.sh)
+ * URL can stream the reply (Python Lambdas can't stream on their own). The zip (services/ + data/seed + Linux wheels + run.sh)
  * is built by scripts/build_agent_bundle.py. The Function URL, env and grants are set in backend.ts. Lives in the
  * data stack because it reads and writes data models (avoids a data ↔ function cycle).
  */
 export const agent = defineFunction(
   (scope) => {
     const zip = path.join(repoRoot, '.amplify', 'bundles', 'agent.zip');
-    execFileSync(process.env.PYTHON ?? 'python', [path.join(repoRoot, 'scripts', 'build_agent_bundle.py'), zip], {
+    execFileSync(process.env.PYTHON ?? 'python', [path.join(repoRoot, 'scripts', 'build_agent_bundle.py'), zip, '--seed'], {
       stdio: 'inherit',
     });
     const region = Stack.of(scope).region;

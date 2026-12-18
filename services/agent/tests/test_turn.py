@@ -119,8 +119,8 @@ def test_context_card():
                "householdSize": 1, "kitchen": {"burners": 1, "cooktop": "induction", "microwave": True,
                                                "oven": False}}
     card = prompt.context_card(profile, {"count": 23, "top_tags": ["dal", "quick"]},
-                               datetime(2026, 12, 20, 6, 40, tzinfo=timezone.utc))
-    assert "Sun 20 Dec 2026, 12:10 (Asia/Kolkata) · season: winter" in card
+                               datetime(2026, 12, 20, 12, 10))
+    assert "Sun 20 Dec 2026, 12:10 (Asia/Kolkata) · season: winter · upcoming: Christmas (25 Dec)" in card
     assert "user: Aarav · vegetarian · allergies: peanuts" in card
     assert "kitchen: 1 induction burner(s), microwave, no oven" in card
     assert "book: 23 recipes · top tags: dal, quick" in card

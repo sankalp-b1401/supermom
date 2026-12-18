@@ -14,10 +14,13 @@ POST /chat   Authorization: Bearer <Cognito access token>
     transcript   {text}                                what the voice note said (before the reply)
     text         {delta}                               pieces of the reply
     tool_status  {text}                                while a tool runs ("Checking your recipe book…")
-    card         {card}                                rich cards: {type, data} (RECIPE_SUGGESTION for now)
+    card         {card}                                {type, data, actionId?, state?}; see CardType in the schema
     replace      {text}                                the guardrail blocked the finished reply: show this text instead
     error        {message}                             the turn failed; what streamed so far is saved as interrupted
     done         {messageId}                           the reply is saved
+POST /actions/{id}/confirm   the cook tapped Confirm on a card with an actionId → {state, log: {id, date, mealType}}
+POST /actions/{id}/cancel    … or Not now → {state}
+  401 not signed in, 410 expired, already used or not theirs.
 GET /health  readiness check for the Web Adapter.
 """
 
@@ -27,12 +30,13 @@ import json
 import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
+from typing import Literal
 
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
-from services.agent import auth, quota, store, turn, voice
+from services.agent import actions, auth, quota, store, turn, voice
 from services.agent.voice import VoiceIn
 from services.shared.appsync import load_secrets
 
@@ -67,6 +71,21 @@ def problem(status: int, message: str) -> JSONResponse:
 @app.get("/health")
 def health() -> dict:
     return {"ok": True}
+
+
+@app.post("/actions/{action_id}/{what}")
+def act(action_id: str, what: Literal["confirm", "cancel"], authorization: str | None = Header(default=None)):
+    try:
+        caller = auth.verify(authorization)
+    except auth.AuthError as e:
+        return problem(401, str(e))
+    try:
+        return (actions.confirm if what == "confirm" else actions.cancel)(caller.user_id, action_id)
+    except actions.ActionGone as e:
+        return problem(410, str(e))
+    except Exception:
+        log.exception("%s failed (action %s)", what, action_id)
+        return problem(500, "That didn't go through. Please try again.")
 
 
 @app.post("/chat")

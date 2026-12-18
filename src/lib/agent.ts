@@ -3,13 +3,15 @@ import { fetch } from 'expo/fetch';
 
 import outputs from '../../amplify_outputs.json';
 import { db } from './data';
+import type { MealItem, MealType } from './meals';
 
 /**
  * Client for the Supermom agent (F5): POST {agentUrl}/chat streams server-sent events (see services/agent/app.py).
  * expo/fetch is used because React Native's own fetch can't read a response body as a stream.
  */
 
-const AGENT_URL = ((outputs as { custom?: { agentUrl?: string } }).custom?.agentUrl ?? '').replace(/\/$/, '');
+/** The agent's address; its /r/<code> page is also what shared recipe links point to. */
+export const agentUrl = ((outputs as { custom?: { agentUrl?: string } }).custom?.agentUrl ?? '').replace(/\/$/, '');
 
 export type RecipeSuggestion = {
   recipeId: string;
@@ -21,7 +23,36 @@ export type RecipeSuggestion = {
   imageKey?: string | null;
   course?: string[] | null;
 };
-export type ChatCard = { type: 'RECIPE_SUGGESTION'; data: RecipeSuggestion } | { type: string; data: unknown };
+/** Every step of several dishes on the clock (services/agent/schedule.py). Times are minutes from `startAt`. */
+export type Timeline = {
+  startAt: string;
+  readyAt: string;
+  totalMin: number;
+  lateMin: number; // minutes past the deadline they asked for; 0 if it fits
+  dishes: string[];
+  lanes: string[]; // "Burner 1", "Paraat", "You"
+  items: { dish: number; task: string; lane: number; start: number; end: number; handsOn: boolean; tool?: string }[];
+};
+export type NutritionGap = {
+  goalId: string;
+  title: string;
+  unit: string;
+  period: 'DAILY' | 'WEEKLY' | 'MONTHLY';
+  current: number;
+  target: number;
+  remaining: number;
+};
+export type MealConfirm = {
+  date: string;
+  mealType: MealType;
+  expiresAt: string;
+  items: (MealItem & { calories?: number | null })[];
+  totals: { calories: number; proteinG: number; carbsG: number; fatG: number };
+};
+export type RecipeSaved = RecipeSuggestion & { ingredients: number; steps: number };
+
+export type CardState = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
+export type ChatCard = { type: string; data: unknown; actionId?: string | null; state?: CardState | null };
 
 export type AgentEvent =
   | { event: 'meta'; conversationId: string; title?: string | null; remaining: number }
@@ -51,7 +82,7 @@ export const STARTERS = [
   "I'm short on protein today. What should I eat?",
 ];
 
-export const agentAvailable = () => Boolean(AGENT_URL);
+export const agentAvailable = () => Boolean(agentUrl);
 
 /**
  * Sends one message and calls `onEvent` for every event as it arrives. Resolves when the stream ends. Abort with
@@ -70,7 +101,7 @@ export async function sendChat(
   onEvent: (e: AgentEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  if (!AGENT_URL) throw new AgentError('Supermom is not set up yet. Deploy the backend first.', 0);
+  if (!agentUrl) throw new AgentError('Supermom is not set up yet. Deploy the backend first.', 0);
   const tokens = (await fetchAuthSession()).tokens;
   const token = tokens?.accessToken?.toString();
   if (!token) throw new AgentError('Sign in to chat with Supermom.', 401);
@@ -87,7 +118,7 @@ export async function sendChat(
 
   let res;
   try {
-    res = await fetch(`${AGENT_URL}/chat`, {
+    res = await fetch(`${agentUrl}/chat`, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
@@ -190,7 +221,9 @@ export async function loadMessages(conversationId: string): Promise<SavedMessage
         id: m.id,
         role: m.role,
         content: m.content ?? '',
-        cards: (m.cards ?? []).flatMap((c) => (c ? [{ type: c.type as string, data: parseData(c.data) }] : [])),
+        cards: (m.cards ?? []).flatMap((c) =>
+          c ? [{ type: c.type as string, data: parseData(c.data), actionId: c.actionId, state: c.state }] : [],
+        ),
         voice: m.voice ? { key: m.voice.key, ms: m.voice.ms ?? 0, transcript: m.voice.transcript ?? null } : null,
         interrupted: Boolean(m.interrupted),
         at: m.createdAt ? Date.parse(m.createdAt) : Date.now(),
@@ -221,5 +254,31 @@ function parseData(d: unknown): unknown {
   }
 }
 
-export const isRecipeCard = (c: ChatCard): c is { type: 'RECIPE_SUGGESTION'; data: RecipeSuggestion } =>
-  c.type === 'RECIPE_SUGGESTION' && !!c.data && typeof (c.data as RecipeSuggestion).recipeId === 'string';
+/** A card's data if it is of this type and looks right; null otherwise (a card from a newer version, say). */
+function read<T>(c: ChatCard, type: string, key: keyof T & string): T | null {
+  const d = c.data as T | null;
+  return c.type === type && d && typeof d === 'object' && d[key] != null ? d : null;
+}
+export const asRecipe = (c: ChatCard) => read<RecipeSuggestion>(c, 'RECIPE_SUGGESTION', 'recipeId');
+export const asTimeline = (c: ChatCard) => read<Timeline>(c, 'COOKING_TIMELINE', 'items');
+export const asGap = (c: ChatCard) => read<NutritionGap>(c, 'NUTRITION_GAP', 'target');
+export const asMeal = (c: ChatCard) => read<MealConfirm>(c, 'MEAL_LOG_CONFIRM', 'items');
+export const asSaved = (c: ChatCard) => read<RecipeSaved>(c, 'RECIPE_SAVED', 'recipeId');
+
+/** The cook's answer to a card that waits for them. Only Confirm writes anything. */
+export async function answerCard(actionId: string, answer: 'confirm' | 'cancel'): Promise<CardState> {
+  const token = (await fetchAuthSession()).tokens?.accessToken?.toString();
+  if (!token) throw new AgentError('Sign in to log meals.', 401);
+  let res;
+  try {
+    res = await fetch(`${agentUrl}/actions/${encodeURIComponent(actionId)}/${answer}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new AgentError("Couldn't reach Supermom. Check your connection and try again.", 0);
+  }
+  const body = (await res.json().catch(() => ({}))) as { state?: CardState; error?: string };
+  if (!res.ok || !body.state) throw new AgentError(body.error ?? "That didn't go through. Please try again.", res.status);
+  return body.state;
+}

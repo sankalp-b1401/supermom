@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
+from services.seasonal.calendar import in_season
 from services.shared.appsync import gql
 
 RECIPE_SUMMARY = (
@@ -33,6 +35,46 @@ NON_VEG = re.compile(
 EGG = re.compile(r"\beggs?\b|\banda\b|\bande\b", re.I)
 DAIRY = re.compile(r"\b(milk|paneer|curd|dahi|ghee|butter|cream|cheese|khoya|mawa|malai|yogurt|yoghurt)\b", re.I)
 ROOTS = re.compile(r"\b(onions?|garlic|potato(es)?|aloo|carrots?|beetroot|ginger|radish|mooli|pyaaz|lehsun)\b", re.I)
+
+# What the profile's allergy choices mean in an ingredient list, English and Hindi. Anything else they typed is matched
+# as written. Leaning towards leaving a recipe out: a false alarm costs a suggestion, a miss could hurt someone.
+ALLERGENS = {
+    "dairy": r"milk|doodh|paneer|curds?|dahi|ghee|butter|makhan|cream|malai|cheese|khoya|khoa|mawa|yogh?urt|buttermilk|"
+             r"chh?aa?ch|chh?ena|rabri|kadhi|lassi|raita|shrikhand|whey|casein|condensed|milkmaid|mozzarella|parmesan",
+    "gluten": r"wheat|atta|maida|suji|sooji|rava|rawa|semolina|dalia|daliya|bread|pav|bun|rotis?|chapatis?|naan|kulcha|"
+              r"parathas?|puris?|pooris?|bhaturas?|pasta|macaroni|spaghetti|noodles|seviyan|vermicelli|barley|jau|rye|"
+              r"couscous|all[- ]purpose flour|plain flour|self[- ]raising flour|biscuits?|rusk|soy sauce|hing|asafoetida",
+    "tree nuts": r"almonds?|badam|cashews?|kaju|walnuts?|akhrot|pistachios?|pistas?|hazelnuts?|pecans?|macadamia|"
+                 r"chilgoza|pine nuts?|mixed nuts|dry fruits?|marzipan|praline",
+    "peanuts": r"peanuts?|groundnuts?|moongphali|mungfali|mungphali|singdana|shengdana|verkadalai",
+    "eggs": r"eggs?|anda|ande|mayo|mayonnaise|meringue|albumen",
+    "soy": r"soya?|soya ?beans?|tofu|tempeh|miso|edamame|nutrela",
+    "shellfish": r"prawns?|shrimps?|jhinga|crabs?|lobsters?|squids?|calamari|clams?|mussels?|oysters?|scallops?|"
+                 r"chingri|kolambi",
+    "sesame": r"sesame|til|tahini|gingelly|rewri|gajak",
+}
+ALLERGENS |= {"milk": ALLERGENS["dairy"], "lactose": ALLERGENS["dairy"], "wheat": ALLERGENS["gluten"],
+              "nuts": ALLERGENS["tree nuts"] + "|" + ALLERGENS["peanuts"], "peanut": ALLERGENS["peanuts"],
+              "egg": ALLERGENS["eggs"], "soya": ALLERGENS["soy"]}
+# Foods whose name contains another food's ("coconut milk" is not dairy). Each is dropped only for the allergy named.
+NOT_IT = {
+    "dairy": r"(coconut|almond|badam|soya?|oat|cashew|rice) (milk|cream|curd|yogh?urt)|(peanut|almond|cashew|cocoa|apple) "
+             r"butter|butter ?(beans?|nut squash|fruit)|cream of tartar",
+    "gluten": r"(rice|ragi|jowar|bajra|singhara|kuttu|rajgira|makki|corn) (flour|atta|ka atta|ki roti|roti|noodles|"
+              r"vermicelli|rava|bread)|gluten[- ]free \w+( \w+)?",
+    "eggs": r"egg ?plants?|egg ?less|egg[- ]free",
+}
+NOT_IT |= {"milk": NOT_IT["dairy"], "lactose": NOT_IT["dairy"], "wheat": NOT_IT["gluten"], "egg": NOT_IT["eggs"]}
+
+
+def has_allergen(allergy: str, text: str) -> bool:
+    """Does this ingredient text contain something the cook is allergic to?"""
+    key, low = allergy.lower().strip(), text.lower()
+    if key in NOT_IT:
+        low = re.sub(rf"\b({NOT_IT[key]})\b", " ", low)
+    if key in ALLERGENS:
+        return re.search(rf"\b({ALLERGENS[key]})\b", low) is not None
+    return _mentions(key, low)
 
 
 @dataclass
@@ -98,6 +140,7 @@ class Book:
         diet: str | None = None,
         limit: int = 5,
         allergies: list[str] | None = None,
+        season: tuple[date, str | None] | None = None,  # (today, region): only recipes using produce in season
     ) -> list[dict]:
         limit = max(1, min(int(limit or 5), 10))
         words = _words(query)
@@ -106,7 +149,7 @@ class Book:
             hay = _haystack(r)
             ings = " ".join(i.get("raw") or "" for i in r.get("ingredients") or [] if i)
             # Allergies are absolute: a recipe that mentions one is never offered, whatever the model asked for.
-            if any(_mentions(a, ings + " " + r["title"]) for a in (allergies or []) if a):
+            if any(has_allergen(a, ings + " " + r["title"]) for a in (allergies or []) if a):
                 continue
             if any(_mentions(x, ings) for x in exclude_ingredients or [] if x):
                 continue
@@ -124,6 +167,11 @@ class Book:
             score, why = _score(words, r, hay)
             if words and score == 0:
                 continue
+            if season:
+                fresh = in_season([i.get("raw") or "" for i in r.get("ingredients") or [] if i], *season)
+                if not fresh:
+                    continue
+                why = ", ".join(filter(None, [why, "in season: " + ", ".join(fresh[:3])]))
             out.append((score + (0.5 if r.get("isFavorite") else 0), why, r))
         out.sort(key=lambda x: (-x[0], _total(x[2]) or 999))
         results = []

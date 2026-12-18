@@ -29,6 +29,12 @@ export const colors = {
 
 export type ColorName = keyof typeof colors;
 
+/**
+ * One colour per dish on the cooking timeline, always in this order. Checked for colour-blind separation between
+ * neighbours; the timeline also names every dish, so colour is never the only clue. A 7th dish gets `colors.muted`.
+ */
+export const dishColors = ['#A3264A', '#D9822B', '#2A6F9E', '#3C9A6E', '#8C6BB8', '#B8860B'] as const;
+
 /** 4-pt spacing scale. */
 export const spacing = {
   xxs: 2,

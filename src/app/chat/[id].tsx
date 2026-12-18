@@ -1,4 +1,4 @@
-import { Stack, router, useLocalSearchParams } from "expo-router";
+import { Stack, useLocalSearchParams } from "expo-router";
 import { Mic, RotateCcw, SendHorizontal } from "lucide-react-native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -16,7 +16,7 @@ import { Bubble, CHAT, Meta } from "@/components/chat/Bubble";
 import { Markdown } from "@/components/chat/Markdown";
 import { VoiceRecorder, type Recording } from "@/components/chat/Recorder";
 import { useKeyboardInset } from "@/components/chat/useKeyboardInset";
-import { SuggestionCard } from "@/components/chat/SuggestionCard";
+import { ChatCards } from "@/components/chat/ChatCards";
 import { VoiceNote } from "@/components/chat/VoiceNote";
 import { TypingBubble, WorkingRow } from "@/components/chat/Working";
 import { Mascot } from "@/components/Mascot";
@@ -24,7 +24,8 @@ import { Text } from "@/components/ui";
 import {
   AgentError,
   STARTERS,
-  isRecipeCard,
+  asMeal,
+  type CardState,
   loadMessages,
   sendChat,
   type ChatCard,
@@ -332,6 +333,20 @@ export default function ChatScreen() {
     void send(r.text, { echo: false, voice: r.voice });
   };
 
+  const setCardState = (key: string, actionId: string, state: CardState) =>
+    setMsgs((ms) =>
+      ms.map((m) =>
+        m.key === key
+          ? {
+              ...m,
+              cards: m.cards.map((c) =>
+                c.actionId === actionId ? { ...c, state } : c,
+              ),
+            }
+          : m,
+      ),
+    );
+
   const lastAgent = msgs.reduce(
     (at, m, i) => (m.from === "agent" ? i : at),
     -1,
@@ -442,18 +457,13 @@ export default function ChatScreen() {
                   />
                 </Bubble>
               )}
-              {m.cards.filter(isRecipeCard).map((c) => (
-                <SuggestionCard
-                  key={c.data.recipeId}
-                  recipe={c.data}
-                  onOpen={() =>
-                    router.push({
-                      pathname: "/recipe/[id]",
-                      params: { id: c.data.recipeId },
-                    })
-                  }
-                />
-              ))}
+              <ChatCards
+                cards={m.cards}
+                // The server saves the reply just after its cards arrive: a tap waits for that.
+                locked={busy && i === msgs.length - 1}
+                replaced={newerMeals(msgs, i)}
+                onState={(actionId, state) => setCardState(m.key, actionId, state)}
+              />
               {m.error && (
                 <View style={styles.errorRow}>
                   <Text variant="small" color="warn" style={{ flexShrink: 1 }}>
@@ -554,6 +564,19 @@ export default function ChatScreen() {
         )}
       </View>
     </View>
+  );
+}
+
+/** Meals proposed again further down ("make that 3 rotis"): an older card for the same meal can't be confirmed too. */
+function newerMeals(msgs: Msg[], index: number) {
+  return new Set(
+    msgs
+      .slice(index + 1)
+      .flatMap((m) => m.cards)
+      .flatMap((c) => {
+        const meal = asMeal(c);
+        return meal ? [`${meal.date} ${meal.mealType}`] : [];
+      }),
   );
 }
 

@@ -1,12 +1,13 @@
-"""One agent turn (Strands), as a stream of events for the app (P3-2).
+"""One agent turn (Strands), as a stream of events for the app (P3-2, P5-1).
 
 Per turn: screen the message with the guardrail (guard.py; a blocked message gets the refusal and no model call),
-load the profile and a summary of the book (context card), build a Strands Agent with system prompt v1,
+load the profile and a summary of the book (context card), build a Strands Agent with the system prompt,
 the user-bound tools and the last messages as history, then stream it:
 
     {"type": "text", "delta": str}                 a piece of the reply
     {"type": "tool_status", "text": str}           "Checking your recipe book…" while a tool runs
-    {"type": "card", "card": UiCard}               RECIPE_SUGGESTION for each book recipe the reply names (max 3)
+    {"type": "card", "card": UiCard}               what the tools made (timeline, meal to confirm, saved recipe), then
+                                                   NUTRITION_GAP and RECIPE_SUGGESTION for what the reply names
     {"type": "replace", "text": str}               the guardrail blocked the finished reply: show this instead
     {"type": "final", "content": str, "cards": [...], "usage": {...}, "trace": [...]}   last event
 
@@ -28,6 +29,7 @@ from services.agent import model as models
 from services.agent import guard, prompt, quota, voice
 from services.agent.auth import Caller
 from services.agent.book import Book, card_for
+from services.agent.day import Day, local_now
 
 log = logging.getLogger("agent")
 MAX_CARDS = 3
@@ -92,6 +94,19 @@ def cards_for_reply(text: str, book: Book) -> list[dict]:
     return [{"type": "RECIPE_SUGGESTION", "data": card_for(r)} for _, r in found[:MAX_CARDS]]
 
 
+def gaps_for_reply(text: str, day: Day) -> list[dict]:
+    """A NUTRITION_GAP card for a goal the tools looked up this turn that is still short, if the reply talks about it.
+    At most two, so a chat about one nutrient isn't buried under cards."""
+    low = text.lower()
+    named = [g for title, g in day.gaps.items() if re.search(rf"\b{re.escape(title.lower())}\b", low)]
+    return [{"type": "NUTRITION_GAP", "data": g} for g in named[:2]]
+
+
+def saved(card: dict) -> dict:
+    """The card as stored on the message (UiCard.data is AWSJSON)."""
+    return {**card, "data": json.dumps(card["data"])}
+
+
 def warm_up() -> None:
     """Import the heavy modules at container start (about a second) instead of in the first reply."""
     import strands  # noqa: F401
@@ -110,24 +125,28 @@ def run(turn: TurnInput) -> Iterator[dict]:
     from services.agent import tools
 
     book = Book(turn.caller.user_id)
-    # The guardrail check runs while the profile and book load, so it adds little to the first token.
-    with ThreadPoolExecutor(max_workers=1) as pool:
+    # Everything the first token waits for runs side by side.
+    with ThreadPoolExecutor(max_workers=3) as pool:
         screening = pool.submit(guard.check_input, turn.text)
+        counting = pool.submit(book.summary)
         profile = book.profile()
-        summary = book.summary()
-        verdict = screening.result()
+        day = Day(turn.caller.user_id, local_now(profile.get("timezone")))
+        brief = pool.submit(day.brief)
+        summary, verdict = counting.result(), screening.result()
+        eaten = brief.result()
     if verdict.blocked:
         content = verdict.message or BLOCKED_INPUT
         yield {"type": "text", "delta": content}
         yield {"type": "final", "content": content, "cards": [], "usage": None,
                "trace": [{"guardrail": "input", "reasons": verdict.reasons}]}
         return
-    system = prompt.system_prompt(profile, summary)
+    system = prompt.system_prompt(profile, summary, day.now, eaten + prompt.cards_so_far(turn.history))
+    kit = tools.Kit(book, day, profile, turn.conversation_id)
     limit = ToolLimit(quota.MAX_TOOL_CALLS)
     agent = Agent(
         model=models.build(),
         system_prompt=system,
-        tools=tools.build(book, profile.get("allergies") or []),
+        tools=tools.build(kit),
         messages=history_messages(turn.history),
         callback_handler=None,
         hooks=[limit],
@@ -181,13 +200,13 @@ def run(turn: TurnInput) -> Iterator[dict]:
         yield {"type": "replace", "text": content}
         yield {"type": "final", "content": content, "cards": [], "usage": _usage(result), "trace": trace}
         return
-    cards = cards_for_reply(content, book)
+    cards = kit.cards + gaps_for_reply(content, day) + cards_for_reply(content, book)
     for c in cards:
-        yield {"type": "card", "card": {**c, "data": c["data"]}}
+        yield {"type": "card", "card": c}
     yield {
         "type": "final",
         "content": content,
-        "cards": [{"type": c["type"], "data": json.dumps(c["data"])} for c in cards],
+        "cards": [saved(c) for c in cards],
         "usage": _usage(result),
         "trace": trace,
     }
