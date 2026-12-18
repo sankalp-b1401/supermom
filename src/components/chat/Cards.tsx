@@ -49,6 +49,7 @@ export function RecipeFormCard({
   locked,
   deleted,
   saving,
+  missing = [],
   onReview,
   onSave,
   onDelete,
@@ -59,6 +60,8 @@ export function RecipeFormCard({
   /** Deleted from the chat: the card stays in the history, marked. */
   deleted?: boolean;
   saving?: boolean;
+  /** What the cook chose to leave blank ("Amount of paneer"). */
+  missing?: string[];
   onReview: () => void;
   onSave: () => void;
   /** "Delete this recipe", shown under the card until it is saved or deleted. */
@@ -108,6 +111,13 @@ export function RecipeFormCard({
             </Text>
           )}
         </Field>
+        {missing.length > 0 && (
+          <Field label="Left blank">
+            <Text variant="small" color="warn">
+              {missing.join(', ')}
+            </Text>
+          </Field>
+        )}
         <Meta at={at} from="agent" />
       </View>
       <View style={styles.actions}>

@@ -60,6 +60,8 @@ new Trigger(backend.data.stack, 'SeedFoodsOnDeploy', {
 // ───────────── F3: smart import (Step Functions) ─────────────
 // ImportRecipe: Fetch → Extract → isRecipe? → Save | NotRecipe; any error → MarkFailed. Each task is the
 // importStep Lambda with {"step": ...}; it reports progress to the app by updating the ImportJob over AppSync.
+// With IMPORT_AGENT on, Extract is a turn of the add-recipe agent, which may also end by asking the cook something
+// (asked). Their reply starts a new execution with `reply`, which skips Fetch.
 const stepFn = backend.importStep.resources.lambda;
 const dataStack = backend.data.stack;
 const task = (id: string, step: string, timeout = 120) =>
@@ -81,19 +83,24 @@ const withRetry = (t: tasks.LambdaInvoke) =>
     .addRetry({ errors: ['LlmError'], interval: Duration.seconds(5), maxAttempts: 1, backoffRate: 2 })
     .addCatch(markFailed, { resultPath: '$.error' });
 const fetchState = withRetry(task('Fetch', 'fetch', 60));
-const extractState = withRetry(task('Extract', 'extract', 280));
+const extractState = withRetry(task('Extract', 'extract', 460));
 const saveState = withRetry(task('Save', 'save', 120));
 const notRecipe = withRetry(task('NotRecipe', 'notRecipe', 30));
-const definition = fetchState
-  .next(extractState)
-  .next(
+extractState.next(
     new sfn.Choice(dataStack, 'IsRecipe?')
       .when(sfn.Condition.booleanEquals('$.isRecipe', true), saveState.next(new sfn.Succeed(dataStack, 'DraftReady')))
+      .when(
+        sfn.Condition.and(sfn.Condition.isPresent('$.asked'), sfn.Condition.booleanEquals('$.asked', true)),
+        new sfn.Succeed(dataStack, 'WaitingForCook'),
+      )
       .otherwise(notRecipe.next(new sfn.Succeed(dataStack, 'NotARecipe'))),
   );
+const definition = new sfn.Choice(dataStack, 'Reply?')
+  .when(sfn.Condition.isPresent('$.reply'), extractState)
+  .otherwise(fetchState.next(extractState));
 const importMachine = new sfn.StateMachine(dataStack, 'ImportRecipe', {
   definitionBody: sfn.DefinitionBody.fromChainable(definition),
-  timeout: Duration.minutes(10),
+  timeout: Duration.minutes(18),
   tracingEnabled: false,
 });
 
@@ -107,10 +114,18 @@ for (const fn of [backend.startImport, backend.importStep]) {
 backend.startImport.addEnvironment('STATE_MACHINE_ARN', importMachine.stateMachineArn);
 importMachine.grantStartExecution(backend.startImport.resources.lambda);
 backend.importStep.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
+// 'on': the add-recipe agent (services/recipe_agent) reads sources and asks for what's missing.
+// 'off': the earlier single AI call with at most 3 questions (services/importer/draft.py, answer.py).
+backend.importStep.addEnvironment('IMPORT_AGENT', 'on');
 bucket.grantRead(stepFn, 'imports/*');
 bucket.grantRead(backend.startImport.resources.lambda, 'imports/*'); // spoken answers (answerDraft)
 backend.startImport.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
 bucket.grantReadWrite(stepFn, 'transcripts/*');
+// What the agent remembers between a cook's replies. Deleted after 8 days; the jobs themselves expire after 7.
+bucket.grantReadWrite(stepFn, 'agent-sessions/*');
+backend.storage.resources.cfnResources.cfnBucket.lifecycleConfiguration = {
+  rules: [{ id: 'agent-sessions', prefix: 'agent-sessions/', status: 'Enabled', expirationInDays: 8 }],
+};
 stepFn.addToRolePolicy(
   new PolicyStatement({
     actions: [
@@ -147,6 +162,7 @@ agentFn.addToRolePolicy(
     resources: ['*'],
   }),
 );
+
 
 // P3-4: a Bedrock Guardrail screens every message and every reply. The agent calls ApplyGuardrail itself, which works
 // with any model (Gemini today), so the same guardrail stays when the agent moves to Bedrock. Strengths are tuned

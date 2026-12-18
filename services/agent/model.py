@@ -14,7 +14,7 @@ DEFAULTS = {
     "gemini": "gemini-3.1-flash-lite",
     "bedrock": "global.anthropic.claude-haiku-5-5",
 }
-MAX_OUTPUT_TOKENS = 1500
+MAX_OUTPUT_TOKENS = 4000  # a whole recipe to save, or the steps of five dishes, is one tool call
 # Gemini's own filters, a second layer under the Bedrock Guardrail (services/agent/guard.py). Medium and above is
 # Google's default for most categories; set explicitly so it can't drift. Cooking talk ("kill the heat") is unaffected.
 SAFETY = [
@@ -34,7 +34,11 @@ def model_id(prov: str | None = None) -> str:
     return os.environ.get("AI_AGENT_MODEL") or DEFAULTS[prov]
 
 
-def build():
+def build(*, model: str | None = None, temperature: float = TEMPERATURE, max_tokens: int = MAX_OUTPUT_TOKENS,
+          force_tools: bool = False, timeout_s: int | None = None):
+    """The Strands model. `force_tools` makes every answer a tool call (the add-recipe agent speaks only through
+    tools); Bedrock's newest Claude models refuse that setting, so there it stays a matter of the prompt.
+    `timeout_s` limits one Gemini request, which otherwise may wait for minutes."""
     prov = provider()
     if prov == "gemini":
         from strands.models.gemini import GeminiModel
@@ -43,13 +47,14 @@ def build():
         if not key:
             raise RuntimeError("GEMINI_API_KEY is not set")
         return GeminiModel(
-            client_args={"api_key": key},
-            model_id=model_id(prov),
+            client_args={"api_key": key, **({"http_options": {"timeout": timeout_s * 1000}} if timeout_s else {})},
+            model_id=model or model_id(prov),
             params={
-                "temperature": TEMPERATURE,
-                "max_output_tokens": MAX_OUTPUT_TOKENS,
+                "temperature": temperature,
+                "max_output_tokens": max_tokens,
                 "thinking_config": {"thinking_level": os.environ.get("AI_THINKING", "low")},
                 "safety_settings": SAFETY,
+                **({"tool_config": {"function_calling_config": {"mode": "ANY"}}} if force_tools else {}),
             },
         )
     if prov == "bedrock":
@@ -57,9 +62,9 @@ def build():
         from strands.models.model import CacheConfig
 
         return BedrockModel(
-            model_id=model_id(prov),
+            model_id=model or model_id(prov),
             region_name=os.environ.get("AI_REGION", os.environ.get("AWS_REGION", "ap-south-1")),
-            max_tokens=MAX_OUTPUT_TOKENS,
+            max_tokens=max_tokens,
             cache_config=CacheConfig(strategy="auto"),  # caches the static system prompt and tool specs
         )
     raise RuntimeError(f"AI_PROVIDER={prov} has no agent model")

@@ -2,10 +2,14 @@
 
 Flow (state machine ImportRecipe, defined in amplify/backend.ts):
   Fetch → Extract → (isRecipe?) → Save → done        any error → MarkFailed
+With IMPORT_AGENT=on, Extract is a turn of the add-recipe agent (services/recipe_agent) instead of one AI call. It can
+also end with a question for the cook: the job becomes NEEDS_INPUT and the execution ends. The cook's reply
+(replyToImport) starts a new execution that goes straight to Extract with {"turn", "reply"}.
 Each state updates the ImportJob through AppSync (IAM), so the app's onUpdateImportJob subscription shows live
 progress. The draft recipe is created through AppSync too.
 
-Environment: GRAPHQL_URL, STATE_MACHINE_ARN (start only), IMPORT_BUCKET, AI_PROVIDER, GEMINI_API_KEY (secret).
+Environment: GRAPHQL_URL, STATE_MACHINE_ARN (start only), IMPORT_BUCKET, AI_PROVIDER, GEMINI_API_KEY (secret),
+IMPORT_AGENT (on | off).
 """
 
 from __future__ import annotations
@@ -81,7 +85,8 @@ def gql(query: str, variables: dict) -> dict:
     return out["data"]
 
 
-JOB_FIELDS = "id ownerId sourceType status progressMessage recipeId error executionArn ttl createdAt updatedAt input { url text s3Keys }"
+JOB_FIELDS = "id ownerId sourceType status progressMessage recipeId error executionArn ttl createdAt updatedAt \
+agentMessage agentTurn quickReplies input { url text s3Keys }"
 
 
 def update_job(job_id: str, **fields) -> None:
@@ -238,9 +243,48 @@ def answer_draft(event: dict) -> dict:
     return {"recipeId": rid, "answered": answered, "reply": reply, "remaining": [m for m in remaining if m]}
 
 
+# ───────────── replyToImport (AppSync resolver) ─────────────
+
+def reply_to_import(event: dict) -> dict:
+    """The cook replies to the agent's message `turn`, typed or spoken. → the job, now being worked on."""
+    owner = _caller(event)
+    args = event.get("arguments") or {}
+    job_id, turn, key = args.get("jobId"), args.get("turn"), args.get("s3Key")
+    text = (args.get("text") or "").strip()[:2000]
+    if not job_id or not (text or key):
+        raise ValueError("Type or record an answer first.")
+    if key and (not key.startswith("imports/") or ".." in key):
+        raise ValueError("That recording can't be used.")
+    job = gql(f"query G($id: ID!) {{ getImportJob(id: $id) {{ {JOB_FIELDS} }} }}", {"id": job_id})["getImportJob"]
+    if not job or job.get("ownerId") != owner:
+        raise ValueError("I lost track of that recipe. Please add it again.")
+    if job["status"] != "NEEDS_INPUT":
+        raise ValueError("I'm still working on your last message.")
+    if turn != job.get("agentTurn"):
+        raise ValueError("That question was answered already.")
+    inp = {k: v for k, v in (job.get("input") or {}).items() if v and k != "text"}  # the notes already hold a text
+    working = {"status": "EXTRACTING", "progressMessage": "Working on your answer…"}
+    update_job(job_id, **working)
+    sfn = boto3.client("stepfunctions")
+    try:
+        # One execution per question: a double tap gets the same name and the second start is refused.
+        sfn.start_execution(
+            stateMachineArn=os.environ["STATE_MACHINE_ARN"], name=f"{job_id}-r{turn}",
+            input=json.dumps({"jobId": job_id, "ownerId": owner, "sourceType": job["sourceType"], "turn": turn,
+                              "reply": {"text": text, "s3Key": key}, **inp}))
+    except sfn.exceptions.ExecutionAlreadyExists:
+        pass
+    except Exception:
+        update_job(job_id, status="NEEDS_INPUT")
+        raise
+    return {**job, **working}
+
+
 def resolve(event, _context):
     """AppSync entry point for this function's fields."""
     field = (event.get("info") or {}).get("fieldName") or event.get("fieldName")
+    if field == "replyToImport":
+        return reply_to_import(event)
     if field == "answerDraft":
         return answer_draft(event)
     return start_import(event, _context)
@@ -328,24 +372,76 @@ def step_fetch(event: dict) -> dict:
     return event
 
 
+def _content(event: dict, client) -> sources.Content:
+    """The source, using what Fetch already read."""
+    f = event.get("fetched") or {}
+    if event["sourceType"] == "ARTICLE" and f.get("text"):
+        return sources.Content(text=f["text"], title=f.get("title"), creator=f.get("creator"), url=f.get("url"),
+                               hint=f.get("hint", ""))
+    return load_content(event, client)
+
+
+def agent_on() -> bool:
+    return os.environ.get("IMPORT_AGENT", "off").lower() == "on"
+
+
 def step_extract(event: dict) -> dict:
     _load_secrets()
     client = ai.llm()
     if client is None:
         raise SourceError("Recipe import is switched off right now.")
+    if event.get("reply") or agent_on():  # a conversation the agent started is finished by the agent
+        return _agent_turn(event, client)
     update_job(event["jobId"], status="EXTRACTING", progressMessage="Writing out the recipe…")
     f = event.get("fetched") or {}
-    if event["sourceType"] == "ARTICLE" and f.get("text"):
-        c = sources.Content(text=f["text"], title=f.get("title"), creator=f.get("creator"), url=f.get("url"),
-                            hint=f.get("hint", ""))
-    else:
-        c = load_content(event, client)
+    c = _content(event, client)
     d = drafts.extract(client, c.text, c.media, c.hint)
     log.info(json.dumps({"jobId": event["jobId"], "isRecipe": d.get("isRecipe"),
                          "ingredients": len(d["ingredients"]), "usage": getattr(client, "usage", None)}))
     meta = {"title": c.title, "creator": c.creator or f.get("creator"), "url": c.url or event.get("url")}
     return {"jobId": event["jobId"], "ownerId": event["ownerId"], "sourceType": event["sourceType"],
             "s3Keys": event.get("s3Keys"), "draft": d, "meta": meta, "isRecipe": bool(d.get("isRecipe"))}
+
+
+def _agent_turn(event: dict, client) -> dict:
+    """Extract, done by the agent (services/recipe_agent): its first turn, or the cook's reply to question `turn`.
+    The returned isRecipe / asked decide the next state."""
+    from services.recipe_agent import agent, session
+
+    job_id, kind = event["jobId"], event["sourceType"]
+    reply, audio, text = event.get("reply"), None, None
+    if reply:
+        s = session.load(job_id, event["turn"])
+        text, key = reply.get("text"), reply.get("s3Key")
+        if key and "audio" in client.accepts:
+            blob, mime = _s3_get(key, MAX_AUDIO_BYTES)
+            audio = Media(kind="audio", mime=_guess_mime(key, mime, "audio/mp4"), data=blob)
+        elif key:
+            heard = _transcribe(key, f"{job_id}-r{event['turn']}")
+            text = "\n".join(x for x in (text, heard) if x)
+    else:
+        s = session.Session(jobId=job_id, sourceType=kind)
+    out = agent.run(
+        s, client=client, load=lambda: _content(event, client), reply=text, reply_audio=audio,
+        progress=lambda status, message: update_job(
+            job_id, status=status, progressMessage=PROGRESS[kind] if status == "FETCHING" else message))
+    log.info(json.dumps({"jobId": job_id, "agent": out.trace}))
+    o, f = out.outcome, event.get("fetched") or {}
+    if o.kind == "ask":
+        session.save(s)
+        update_job(job_id, status="NEEDS_INPUT", agentMessage=o.message, agentTurn=s.turn,
+                   quickReplies=o.quick_replies or [], progressMessage="Waiting for your answer")
+        return {"jobId": job_id, "isRecipe": False, "asked": True}
+    base = {"jobId": job_id, "ownerId": event["ownerId"], "sourceType": kind, "s3Keys": event.get("s3Keys")}
+    if reply:  # if saving fails, the Catch can still reopen the question
+        base |= {"turn": event["turn"], "reply": reply}
+    if o.kind == "reject":
+        return {**base, "draft": {"reason": o.message}, "isRecipe": False, "asked": False}
+    meta = {"title": s.meta.get("title"), "creator": s.meta.get("creator") or f.get("creator"),
+            "url": s.meta.get("url") or event.get("url")}
+    # agentTurn on the finished job tells the app the questions are done (missingFields then only marks blanks).
+    update_job(job_id, agentMessage=o.message or None, agentTurn=s.turn, quickReplies=[])
+    return {**base, "draft": agent.final_draft(s), "meta": meta, "isRecipe": True, "asked": False}
 
 
 def step_not_recipe(event: dict) -> dict:
@@ -374,21 +470,9 @@ def step_save(event: dict) -> dict:
         src["s3Keys"] = event["s3Keys"]
     recipe = drafts.to_recipe(event["draft"], owner_id=event["ownerId"], source=src, creator=_creator(event))
     try:
-        from services.nutrition.handler import engine
+        from services.nutrition.recipe import add_nutrition
 
-        result = engine().compute_recipe([i["raw"] for i in recipe["ingredients"]], recipe["servings"],
-                                         recipe["title"])
-        for ing, line in zip(recipe["ingredients"], result["lines"]):
-            if line.get("skipped"):
-                continue
-            for k in ("canonicalName", "grams", "gramsEstimated", "foodItemId"):
-                if line.get(k) is not None:
-                    ing[k] = line[k]
-        n = result["nutrition"]
-        facts = lambda f: {**f, "micros": json.dumps(f.get("micros") or {})}  # noqa: E731 (AWSJSON as a string)
-        recipe["nutrition"] = {"perServing": facts(n["perServing"]), "total": facts(n["total"]),
-                               "confidence": n["confidence"], "method": n["method"], "unmatched": n["unmatched"]}
-        recipe["dietFlags"] = result["dietFlags"]
+        add_nutrition(recipe)
     except Exception as e:  # the draft is still useful without numbers; the app recalculates on save
         log.warning("nutrition failed: %s", e)
     clean = {k: v for k, v in recipe.items() if v is not None}
@@ -402,6 +486,24 @@ def step_save(event: dict) -> dict:
 FRIENDLY = "Something went wrong while importing. Try again, or paste the recipe text."
 
 
+def _ask_again(event: dict, why: str | None) -> bool:
+    """A reply couldn't be processed. The recipe so far is safe, so the cook just sends the reply again."""
+    from services.recipe_agent import session
+
+    try:
+        s = session.load(event["jobId"], event["turn"])
+        s.turn += 1
+        if s.turn > 20:  # it keeps failing
+            return False
+        session.save(s)
+    except Exception:
+        log.exception("could not reopen the question")
+        return False
+    update_job(event["jobId"], status="NEEDS_INPUT", agentTurn=s.turn, progressMessage="Waiting for your answer",
+               agentMessage=why or "Sorry, I had trouble with that. Could you send your answer again?")
+    return True
+
+
 def step_fail(event: dict) -> dict:
     err = event.get("error") or {}  # {"Error", "Cause"} added by the Catch (resultPath $.error)
     cause = err.get("Cause") or ""
@@ -413,6 +515,8 @@ def step_fail(event: dict) -> dict:
     except (json.JSONDecodeError, TypeError, AttributeError):
         pass
     log.warning("import %s failed: %s", event.get("jobId"), cause[:500])
+    if event.get("reply") and _ask_again(event, message if message != FRIENDLY else None):
+        return {"jobId": event["jobId"], "status": "NEEDS_INPUT"}
     update_job(event["jobId"], status="FAILED", progressMessage=message, error=message)
     return {"jobId": event["jobId"], "status": "FAILED"}
 

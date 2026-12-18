@@ -1,6 +1,8 @@
-"""Builds the agent Lambda's zip: services/ + Linux wheels of services/agent/requirements.txt + run.sh.
+"""Builds the zip of a Lambda that runs an agent: services/ + Linux wheels of services/agent/requirements.txt + run.sh.
 
-Called by amplify/functions/agent/resource.ts at synth time:  python scripts/build_agent_bundle.py <out.zip>
+Called at synth time by amplify/functions/agent/resource.ts:  python scripts/build_agent_bundle.py <out.zip> --seed
+and by amplify/functions/importer/resource.ts the same way. --seed adds the data files both read: the food table for
+nutrition, and the season's produce and festivals.
 
 - Dependencies are Linux (manylinux x86_64, CPython 3.12) wheels downloaded by pip, cached under
   .amplify/agent-deps/<hash of requirements.txt>, so they're fetched once, not on every deploy.
@@ -21,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 REQS = ROOT / "services" / "agent" / "requirements.txt"
-SKIP_DIRS = {"tests", "seed", "__pycache__"}
+SKIP_DIRS = {"tests", "evals", "seed", "__pycache__"}
+SEED = ("foods.json", "food_vectors.json", "seasonal_produce.json", "festivals_2026_27.json")
 EPOCH = (1980, 1, 1, 0, 0, 0)
 
 
@@ -64,7 +67,7 @@ def walk(base: Path):
             yield Path(dirpath) / f
 
 
-def main(out_zip: str) -> None:
+def main(out_zip: str, seed: bool = False) -> None:
     deps = deps_dir()
     out = Path(out_zip)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -73,10 +76,12 @@ def main(out_zip: str) -> None:
         add(z, ROOT / "services" / "agent" / "run.sh", "run.sh", 0o755)
         for p in walk(ROOT / "services"):
             add(z, p, p.relative_to(ROOT).as_posix())
+        for f in SEED if seed else ():
+            add(z, ROOT / "data" / "seed" / f, f"data/seed/{f}")
         for p in walk(deps):
             add(z, p, "deps/" + p.relative_to(deps).as_posix())
     tmp.replace(out)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "--seed" in sys.argv[2:])

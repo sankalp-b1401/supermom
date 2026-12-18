@@ -47,6 +47,7 @@ import {
   isDuplicate,
   isImportMode,
   isYouTube,
+  replyToImport,
   startImport,
   stepIndex,
   uploadForImport,
@@ -73,7 +74,9 @@ import { colors, radii, spacing, type } from "@/theme/tokens";
  *   link      the agent's message holds the link box → sent with a preview
  *   photos    camera/gallery sheet → preview → sent as an album
  *   working   "got it" + the stirring pot while the backend imports (onUpdateImportJob)
- *   questions the agent asks for what the source left out; the cook types or records the answer
+ *   questions the agent asks for what the source left out; the cook types or records the answer. The agent's
+ *             questions are on the import job (agentMessage, agentTurn) and there's no recipe until they're done.
+ *             The earlier version (IMPORT_AGENT off) creates the recipe first and lists them in missingFields.
  *   review    the finished draft as a form card: Review (full form, save there) or Save as it is
  *   done      saved: the recipe card with a link to its page
  * Once a source is sent, the chat is saved on the phone (lib/import-sessions) until the recipe is saved or
@@ -165,6 +168,7 @@ type Stored = {
   questions: string[];
   skipped: string[];
   changed: boolean;
+  turn?: number | null;
 };
 // Option icons are components: stored by option id, put back on restore.
 const ICONS: Record<string, Option["Icon"]> = {
@@ -272,6 +276,8 @@ export default function AddRecipeChat() {
   const [job, setJob] = useState<ImportJob | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [questions, setQuestions] = useState<string[]>([]);
+  // The agent's question being answered (the job's agentTurn). Null when the agent didn't run this import.
+  const [turn, setTurn] = useState<number | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null); // the link, while the agent asks what to do
   const [draft, setDraft] = useState(""); // the answer box
   const [link, setLink] = useState(""); // the link box inside the agent's message
@@ -370,39 +376,77 @@ export default function AddRecipeChat() {
   }, [push, say]);
 
   const onReady = useCallback(
-    async (recipeId: string) => {
+    async (recipeId: string, j: ImportJob) => {
       try {
         const r = await fetchRecipe(recipeId);
         if (!r) throw new Error("The draft went missing.");
         setRecipe(r);
         dropWorking();
-        askNext((r.missingFields ?? []).filter(Boolean) as string[], true);
+        if (j.agentTurn != null) {
+          // The agent has asked everything already; missingFields is what the cook left blank.
+          setTurn(j.agentTurn);
+          if (j.agentMessage) say(j.agentMessage);
+          askNext([], j.agentTurn === 0);
+        } else
+          askNext((r.missingFields ?? []).filter(Boolean) as string[], true);
       } catch (e) {
         dropWorking();
         say(errText(e));
         showStart("Want to try again?");
+      } finally {
+        setTyping(false);
       }
     },
     [askNext, dropWorking, say, showStart],
   );
 
-  const follow = useCallback(
-    (id: string) => {
-      stopWatch.current?.();
-      stopWatch.current = watchImport(id, (j) => {
-        setJob(j);
-        if (j.status === "READY" && j.recipeId) {
-          stopWatch.current?.();
-          void onReady(j.recipeId);
-        } else if (j.status === "NOT_A_RECIPE" || j.status === "FAILED") {
-          stopWatch.current?.();
-          dropWorking();
-          say(j.error || j.progressMessage || "That didn't work.");
-          showStart("Want to try another way?");
-        }
-      });
+  /** The agent's message: what is missing, or what was wrong with the last reply. */
+  const showQuestion = useCallback(
+    (j: ImportJob) => {
+      const text = j.agentMessage || "Could you tell me a bit more?";
+      const quick = (j.quickReplies ?? []).filter(Boolean) as string[];
+      dropWorking();
+      setTyping(false);
+      setTurn(j.agentTurn ?? 0);
+      if (quick.length)
+        push({
+          kind: "options",
+          menu: "question",
+          text,
+          options: quick.map((q) => ({ id: q, label: q })),
+          chosen: null,
+        });
+      else say(text);
+      setPhase("questions");
     },
-    [dropWorking, onReady, say, showStart],
+    [dropWorking, push, say],
+  );
+
+  const follow = useCallback(
+    (id: string, answered?: number) => {
+      stopWatch.current?.();
+      stopWatch.current = watchImport(
+        id,
+        (j) => {
+          setJob(j);
+          if (j.status === "READY" && j.recipeId) {
+            stopWatch.current?.();
+            void onReady(j.recipeId, j);
+          } else if (j.status === "NEEDS_INPUT") {
+            stopWatch.current?.();
+            showQuestion(j);
+          } else if (j.status === "NOT_A_RECIPE" || j.status === "FAILED") {
+            stopWatch.current?.();
+            dropWorking();
+            setTyping(false);
+            say(j.error || j.progressMessage || "That didn't work.");
+            showStart("Want to try another way?");
+          }
+        },
+        answered,
+      );
+    },
+    [dropWorking, onReady, say, showQuestion, showStart],
   );
 
   const run = useCallback(
@@ -415,6 +459,7 @@ export default function AddRecipeChat() {
       mode.current = MODE_OF[source];
       jobId.current = null;
       setRecipe(null);
+      setTurn(null);
       setPhase("working");
       push(
         { kind: "text", from: "agent", text: ACK[source] },
@@ -531,7 +576,8 @@ export default function AddRecipeChat() {
     const m = mode.current;
     if (!m) return;
     if (UNFINISHED.includes(phase)) {
-      if (phase !== "working" && !recipe) return; // still loading the draft
+      const asking = phase === "questions" && turn != null; // the agent asks before there is a recipe
+      if (phase !== "working" && !asking && !recipe) return; // still loading the draft
       persisted.current = true;
       void saveSession({
         chatId: chatId.current,
@@ -545,13 +591,14 @@ export default function AddRecipeChat() {
           questions,
           skipped: [...skipped.current],
           changed,
+          turn,
         } satisfies Stored,
       });
     } else if (persisted.current) {
       persisted.current = false;
       void clearSession(m, chatId.current);
     }
-  }, [phase, msgs, questions, changed, recipe, job]);
+  }, [phase, msgs, questions, changed, recipe, job, turn]);
 
   /** Continue: the unfinished chat for this button, as it was. */
   async function resume(m: ImportMode) {
@@ -570,6 +617,7 @@ export default function AddRecipeChat() {
     skipped.current = new Set(st.skipped);
     setChanged(st.changed);
     setQuestions(st.questions);
+    setTurn(st.turn ?? null);
     setMsgs(restored);
     setPhase(st.phase);
     say("Welcome back! Let's pick up where you left off.");
@@ -585,6 +633,17 @@ export default function AddRecipeChat() {
       if (!j) return gone("I lost track of that import, sorry.");
       setJob(j);
       follow(j.id); // reads the job straight away: if it finished meanwhile, this carries on from there
+      return;
+    }
+    if (st.phase === "questions" && st.turn != null) {
+      const j = s.jobId ? await getImportJob(s.jobId).catch(() => null) : null;
+      if (!j) return gone("I lost track of that recipe, sorry.");
+      setJob(j);
+      if (j.status === "NEEDS_INPUT" && j.agentTurn === st.turn) return; // the same question is still open
+      // They replied before leaving: carry on from wherever the agent is now.
+      closeQuestion();
+      setTyping(true);
+      follow(j.id, st.turn);
       return;
     }
     const r = s.recipeId
@@ -637,7 +696,36 @@ export default function AddRecipeChat() {
   };
 
   // ───── answers ─────
+  function closeQuestion(chosen = ASK_AGAIN) {
+    patch(
+      (m) => m.kind === "options" && m.menu === "question" && m.chosen == null,
+      { chosen } as Partial<Msg>,
+    );
+  }
+  /** A reply to the agent. Its next message arrives on the job. */
+  async function reply(a: { text?: string; uri?: string }, quick?: string) {
+    const id = jobId.current;
+    if (!id || turn == null) return;
+    setTyping(true);
+    try {
+      const s3Key = a.uri
+        ? (await uploadForImport([recordingFile(a.uri)]))[0]
+        : undefined;
+      await replyToImport({ jobId: id, turn, text: a.text, s3Key });
+    } catch (e) {
+      // It may have arrived even though the answer to us didn't.
+      const j = await getImportJob(id).catch(() => null);
+      if (!j || (j.status === "NEEDS_INPUT" && j.agentTurn === turn)) {
+        say(errText(e));
+        setTyping(false);
+        return;
+      }
+    }
+    closeQuestion(quick);
+    follow(id, turn);
+  }
   async function answer(a: { text?: string; uri?: string }) {
+    if (turn != null) return reply(a);
     if (!recipe || !questions.length) return;
     const question = questions[0];
     setTyping(true);
@@ -734,6 +822,7 @@ export default function AddRecipeChat() {
     if (!recipe) return;
     if (changed) void refreshNutrition(recipe.id);
     if (
+      turn == null &&
       questions.length !== (recipe.missingFields ?? []).filter(Boolean).length
     ) {
       await updateRecipe(recipe.id, { missingFields: questions }).catch(
@@ -795,7 +884,11 @@ export default function AddRecipeChat() {
 
   const onOption = (m: Extract<Msg, { kind: "options" }>, id: string) => {
     if (m.menu === "start") choose(id as ImportMode);
-    else if (m.menu === "question") skip();
+    else if (m.menu === "question" && turn != null) {
+      if (typing) return;
+      push({ kind: "text", from: "user", text: id });
+      void reply({ text: id }, id);
+    } else if (m.menu === "question") skip();
     else if (m.menu === "photo") void addPhoto(m.id, id);
     else if (m.menu === "after") {
       patch((x) => x.id === m.id, { chosen: id } as Partial<Msg>);
@@ -818,6 +911,8 @@ export default function AddRecipeChat() {
     setJob(null);
     setRecipe(null);
     setQuestions([]);
+    setTurn(null);
+    setTyping(false);
     skipped.current.clear();
     setDuplicate(null);
     setChanged(false);
@@ -1103,6 +1198,13 @@ export default function AddRecipeChat() {
                   locked={m.locked}
                   deleted={m.deleted}
                   saving={saving}
+                  missing={
+                    turn != null
+                      ? (((m.recipe ?? recipe)?.missingFields ?? []).filter(
+                          Boolean,
+                        ) as string[])
+                      : []
+                  }
                   onReview={() => void review()}
                   onSave={() => void save()}
                   onDelete={() => setConfirmDelete(true)}

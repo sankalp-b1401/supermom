@@ -43,8 +43,8 @@ def _table():
     return boto3.resource("dynamodb").Table(os.environ["USAGE_TABLE"])
 
 
-def take_message(user_id: str, now: datetime | None = None, table=None) -> Usage:
-    """Count one message for today, or raise QuotaExceeded if the day's limit is reached."""
+def _count(user_id: str, counter: str, limit: int, now: datetime | None = None, table=None) -> int | None:
+    """Adds 1 to one of today's counters and returns it, or None if it is already at the limit."""
     now = now or datetime.now(timezone.utc)
     day = today(now)
     stamp = now.isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -53,9 +53,9 @@ def take_message(user_id: str, now: datetime | None = None, table=None) -> Usage
             Key={"id": f"{user_id}#{day}"},
             UpdateExpression=(
                 "SET ownerId = :o, #d = :d, #tn = :tn, createdAt = if_not_exists(createdAt, :now), "
-                "updatedAt = :now, #ttl = :ttl ADD messages :one"
+                f"updatedAt = :now, #ttl = :ttl ADD {counter} :one"
             ),
-            ConditionExpression="attribute_not_exists(messages) OR messages < :max",
+            ConditionExpression=f"attribute_not_exists({counter}) OR {counter} < :max",
             ExpressionAttributeNames={"#d": "date", "#tn": "__typename", "#ttl": "ttl"},
             ExpressionAttributeValues={
                 ":o": user_id,
@@ -64,14 +64,25 @@ def take_message(user_id: str, now: datetime | None = None, table=None) -> Usage
                 ":now": stamp,
                 ":ttl": int((now + timedelta(days=2)).timestamp()),
                 ":one": 1,
-                ":max": DAILY_MESSAGES,
+                ":max": limit,
             },
             ReturnValues="UPDATED_NEW",
         )
     except ClientError as e:
         if e.response.get("Error", {}).get("Code") == "ConditionalCheckFailedException":
-            raise QuotaExceeded(
-                f"That's all {DAILY_MESSAGES} messages for today. Supermom will be back tomorrow!"
-            ) from e
+            return None
         raise
-    return Usage(used=int(out["Attributes"]["messages"]))
+    return int(out["Attributes"][counter])
+
+
+def count_use(user_id: str, counter: str, limit: int, now: datetime | None = None, table=None) -> bool:
+    """Count one use of something else with a daily limit (quick meal text). False once the limit is reached."""
+    return _count(user_id, counter, limit, now, table) is not None
+
+
+def take_message(user_id: str, now: datetime | None = None, table=None) -> Usage:
+    """Count one message for today, or raise QuotaExceeded if the day's limit is reached."""
+    used = _count(user_id, "messages", DAILY_MESSAGES, now, table)
+    if used is None:
+        raise QuotaExceeded(f"That's all {DAILY_MESSAGES} messages for today. Supermom will be back tomorrow!")
+    return Usage(used=used)

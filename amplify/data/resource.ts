@@ -203,6 +203,7 @@ const schema = a
     // ───────────── F3: smart import ─────────────
     ImportStatus: a.enum([
       'QUEUED', 'FETCHING', 'TRANSCRIBING', 'EXTRACTING', 'COMPUTING_NUTRITION', 'READY', 'NOT_A_RECIPE', 'FAILED',
+      'NEEDS_INPUT', // the add-recipe agent asked the cook something (agentMessage); replyToImport continues
     ]),
     ImportInput: a.customType({
       url: a.url(),
@@ -219,6 +220,11 @@ const schema = a
         progressMessage: a.string(),
         recipeId: a.string(),
         error: a.string(),
+        // The add-recipe agent's side of the chat. agentTurn counts its questions, so a reply names the one it
+        // answers; on a READY job it being set (0 too) means the questions are done.
+        agentMessage: a.string(),
+        agentTurn: a.integer(),
+        quickReplies: a.string().array(),
         executionArn: a.string(),
         ttl: a.integer(), // epoch seconds; DynamoDB deletes the job after this
         createdAt: a.datetime(),
@@ -240,6 +246,22 @@ const schema = a
         text: a.string(),
         s3Keys: a.string().array(),
         force: a.boolean(), // import even if this link became a recipe in the last 30 days
+      })
+      .returns(a.ref('ImportJob'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(startImport)),
+
+    /**
+     * F3: the cook's reply to the add-recipe agent, typed (`text`) or spoken (`s3Key`: a recording under
+     * imports/{identityId}/). `turn` is the job's agentTurn. Starts the next turn; the app keeps watching the job.
+     */
+    replyToImport: a
+      .mutation()
+      .arguments({
+        jobId: a.id().required(),
+        turn: a.integer().required(),
+        text: a.string(),
+        s3Key: a.string(),
       })
       .returns(a.ref('ImportJob'))
       .authorization((allow) => [allow.authenticated()])

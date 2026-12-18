@@ -15,7 +15,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 export function stageBundle(name: string) {
   const out = path.join(repoRoot, '.amplify', 'bundles', name);
   fs.rmSync(out, { recursive: true, force: true });
-  const skip = new Set(['tests', 'seed', '__pycache__']);
+  const skip = new Set(['tests', 'evals', 'seed', '__pycache__']);
   fs.cpSync(path.join(repoRoot, 'services'), path.join(out, 'services'), {
     recursive: true,
     filter: (src) => !skip.has(path.basename(src)) && !src.endsWith('.pyc'),

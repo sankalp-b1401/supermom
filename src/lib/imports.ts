@@ -17,7 +17,8 @@ export type ImportKind = 'LINK' | 'TEXT' | 'IMAGE' | 'VOICE';
 export type ImportMode = 'VOICE' | 'LINK' | 'IMAGE';
 export const isImportMode = (m: unknown): m is ImportMode => m === 'VOICE' || m === 'LINK' || m === 'IMAGE';
 
-export const DONE: ImportStatus[] = ['READY', 'NOT_A_RECIPE', 'FAILED'];
+/** Nothing more happens by itself: finished, or waiting for the cook's reply (NEEDS_INPUT, see replyToImport). */
+export const DONE: ImportStatus[] = ['READY', 'NOT_A_RECIPE', 'FAILED', 'NEEDS_INPUT'];
 
 /** The steps shown while an import runs, in order. */
 export const STEPS: { status: ImportStatus[]; label: string }[] = [
@@ -90,13 +91,17 @@ export async function getImportJob(id: string) {
   return res.data ?? null;
 }
 
-/** Calls `onChange` with every update to the job until it finishes. Returns a stop function. */
-export function watchImport(jobId: string, onChange: (job: ImportJob) => void) {
+/**
+ * Calls `onChange` with every update to the job until it finishes or asks the cook something. Returns a stop
+ * function. `answered`: the agent's question just replied to, so a late copy of the job still asking it is ignored.
+ */
+export function watchImport(jobId: string, onChange: (job: ImportJob) => void, answered = 0) {
   let stopped = false;
   let last = '';
   const emit = (job: ImportJob | null | undefined) => {
     if (stopped || !job) return;
-    const sig = `${job.status}|${job.progressMessage}|${job.recipeId}`;
+    if (job.status === 'NEEDS_INPUT' && (job.agentTurn ?? 0) <= answered) return;
+    const sig = `${job.status}|${job.progressMessage}|${job.recipeId}|${job.agentTurn}`;
     if (sig === last) return;
     last = sig;
     onChange(job);
@@ -118,6 +123,18 @@ export function watchImport(jobId: string, onChange: (job: ImportJob) => void) {
     clearInterval(poll);
   }
   return stop;
+}
+
+/** The cook's reply to the add-recipe agent's question `turn` (the job's agentTurn). Then watch the job again. */
+export async function replyToImport(input: { jobId: string; turn: number; text?: string; s3Key?: string }) {
+  const res = await db().mutations.replyToImport({
+    jobId: input.jobId,
+    turn: input.turn,
+    text: input.text ?? null,
+    s3Key: input.s3Key ?? null,
+  });
+  if (!res.data) throw new Error(errText(res.errors, "Couldn't send that. Try again."));
+  return res.data as ImportJob;
 }
 
 export type DraftAnswer = Schema['DraftAnswer']['type'];
