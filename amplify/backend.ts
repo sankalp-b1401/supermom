@@ -1,6 +1,6 @@
 import { defineBackend, secret } from '@aws-amplify/backend';
-import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
-import { FunctionUrlAuthType, InvokeMode } from 'aws-cdk-lib/aws-lambda';
+import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { EventSourceMapping, FunctionUrlAuthType, InvokeMode, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { Duration, Stack } from 'aws-cdk-lib';
 import { CfnGuardrail } from 'aws-cdk-lib/aws-bedrock';
 import * as sfn from 'aws-cdk-lib/aws-stepfunctions';
@@ -12,6 +12,7 @@ import { data } from './data/resource';
 import { computeNutrition, seedFoods } from './functions/compute-nutrition/resource';
 import { agent } from './functions/agent/resource';
 import { importStep, startImport } from './functions/importer/resource';
+import { dailyTotals, quickLog } from './functions/meals/resource';
 import { storage } from './storage/resource';
 
 const backend = defineBackend({
@@ -23,6 +24,8 @@ const backend = defineBackend({
   startImport,
   importStep,
   agent,
+  quickLog,
+  dailyTotals,
 });
 
 // DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
@@ -162,6 +165,29 @@ agentFn.addToRolePolicy(
     resources: ['*'],
   }),
 );
+
+// ───────────── F6: meal log ─────────────
+backend.quickLog.addEnvironment('AI_PROVIDER', 'gemini');
+backend.quickLog.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
+backend.quickLog.addEnvironment('USAGE_TABLE', usageTable.tableName);
+usageTable.grantReadWriteData(backend.quickLog.resources.lambda);
+backend.quickLog.resources.lambda.addToRolePolicy(
+  new PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: ['*'] }),
+);
+
+// Every MealLog insert, edit or delete → dailyTotals → DailyNutrition (written over AppSync, so open screens refresh).
+const totalsFn = backend.dailyTotals.resources.lambda;
+backend.dailyTotals.addEnvironment('GRAPHQL_URL', graphqlUrl);
+const mealLogTable = backend.data.resources.tables['MealLog'];
+mealLogTable.grantStreamRead(totalsFn);
+new EventSourceMapping(dataStack, 'MealLogToDailyTotals', {
+  target: totalsFn,
+  eventSourceArn: mealLogTable.tableStreamArn,
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 25,
+  retryAttempts: 5, // then skipped: the day is recomputed in full on its next change
+  bisectBatchOnError: true,
+});
 
 
 // P3-4: a Bedrock Guardrail screens every message and every reply. The agent calls ApplyGuardrail itself, which works

@@ -7,5 +7,6 @@ export { Input, type InputProps } from './Input';
 export { ProgressRing } from './ProgressRing';
 export { Sheet } from './Sheet';
 export { Skeleton } from './Skeleton';
+export { Stepper } from './Stepper';
 export { Text, type AppTextProps } from './Text';
 export { toast, ToastProvider, useToast, type ToastInput, type ToastKind } from './Toast';

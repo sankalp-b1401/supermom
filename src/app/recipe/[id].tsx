@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MealSheet } from '@/components/meals/MealSheet';
 import { RecipeArt } from '@/components/recipes/RecipeArt';
 import { ICON_STROKE } from '@/components/TabBar';
 import { Button, EmptyState, Input, Sheet, Text, toast } from '@/components/ui';
+import { localDate } from '@/lib/goal-progress';
+import { mealTypeNow, recipeItem, type MealDraft } from '@/lib/meals';
 import {
   attribution,
   caloriesPerServing,
@@ -289,6 +292,7 @@ export default function RecipeDetailScreen() {
 
   const [servings, setServings] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
   const [editingNotes, setEditingNotes] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -379,6 +383,16 @@ export default function RecipeDetailScreen() {
               <ServingsStepper value={n} onChange={setServings} />
             </View>
           </View>
+
+          {recipe.status !== 'DRAFT' && (
+            <Button
+              title="Log this meal"
+              fullWidth
+              onPress={() =>
+                setMealDraft({ date: localDate(), mealType: mealTypeNow(), items: [recipeItem(recipe)], source: 'RECIPE' })
+              }
+            />
+          )}
 
           <View style={styles.hr} />
 
@@ -479,6 +493,7 @@ export default function RecipeDetailScreen() {
         onShare={() => toast('Sharing recipes is coming soon.')}
         onDelete={() => setConfirmDelete(true)}
       />
+      <MealSheet draft={mealDraft} onClose={() => setMealDraft(null)} />
 
       <NotesSheet key={`${recipe.id}-${editingNotes}`} recipe={recipe} visible={editingNotes} onClose={() => setEditingNotes(false)} />
 

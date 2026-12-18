@@ -4,6 +4,7 @@ import { postConfirmation } from '../auth/post-confirmation/resource';
 import { computeNutrition } from '../functions/compute-nutrition/resource';
 import { agent } from '../functions/agent/resource';
 import { importStep, startImport } from '../functions/importer/resource';
+import { dailyTotals, quickLog } from '../functions/meals/resource';
 
 /**
  * Data schema v1: every core model of the plan (§7), so later features only add behaviour.
@@ -393,6 +394,7 @@ const schema = a
         date: a.string().required(),
         messages: a.integer().default(0),
         imports: a.integer().default(0),
+        quickLogs: a.integer().default(0),
         tokensIn: a.integer().default(0),
         tokensOut: a.integer().default(0),
         ttl: a.integer(),
@@ -427,6 +429,21 @@ const schema = a
       })
       .secondaryIndexes((index) => [index('ownerId').sortKeys(['date']).queryField('mealLogsByOwnerDate')])
       .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
+
+    /**
+     * Reads what someone typed ("2 rotis, dal, 1 katori dahi") into items with nutrition. Nothing is saved: the app
+     * shows them, the eater corrects them, and the app creates the MealLog. 60 a day per person.
+     */
+    QuickLogResult: a.customType({
+      items: a.ref('MealItem').required().array().required(),
+      mealType: a.ref('MealType'), // only when the text says ("for lunch")
+    }),
+    parseQuickLog: a
+      .query()
+      .arguments({ text: a.string().required() })
+      .returns(a.ref('QuickLogResult'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(quickLog)),
 
     /** Day totals (id = `${ownerId}#${date}`), recomputed by the aggregator on every MealLog change. */
     DailyNutrition: a
@@ -588,6 +605,7 @@ const schema = a
     allow.resource(startImport),
     allow.resource(importStep),
     allow.resource(agent),
+    allow.resource(dailyTotals),
   ]);
 
 export type Schema = ClientSchema<typeof schema>;
