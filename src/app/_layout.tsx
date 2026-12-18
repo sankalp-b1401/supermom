@@ -85,6 +85,8 @@ function RootNavigator() {
         <Stack.Screen name="recipe/[id]" />
         <Stack.Screen name="recipe/edit" options={{ ...pushedHeader, title: 'New recipe' }} />
         <Stack.Screen name="recipe/import" options={{ ...pushedHeader, title: 'Import a recipe' }} />
+        <Stack.Screen name="goal/[id]" options={{ ...pushedHeader, title: 'Goal' }} />
+        <Stack.Screen name="goal/edit" options={{ ...pushedHeader, title: 'New goal' }} />
         <Stack.Screen name="chat/[id]" options={{ ...pushedHeader, title: 'Supermom' }} />
       </Stack.Protected>
     </Stack>

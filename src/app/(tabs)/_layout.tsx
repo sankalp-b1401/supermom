@@ -1,10 +1,12 @@
 import { Tabs } from 'expo-router/js-tabs';
 
+import { useGoalCelebration } from '@/components/goals/useGoalCelebration';
 import { TabBar } from '@/components/TabBar';
 import { colors } from '@/theme/tokens';
 
 /** Bottom tabs. The bar itself (curved bump, raised "Ask" button, Lucide icons) lives in TabBar. */
 export default function TabsLayout() {
+  useGoalCelebration();
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
