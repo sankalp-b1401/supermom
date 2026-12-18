@@ -1,0 +1,709 @@
+{
+ "_about": "Produce by month (1-12) and region of India. No \"regions\" = sold across the country. \"match\" finds it in an ingredient line, unless the line has a \"processed\" word (corn flour, kasuri methi).",
+ "processed": [
+  "powder",
+  "flour",
+  "atta",
+  "ata",
+  "starch",
+  "dried",
+  "dry",
+  "seed",
+  "seeds",
+  "dana",
+  "kasuri",
+  "kasoori",
+  "frozen",
+  "canned",
+  "essence",
+  "oil",
+  "flakes",
+  "syrup",
+  "squash",
+  "pickle"
+ ],
+ "regions": {
+  "Punjabi": "north",
+  "Kashmiri": "north",
+  "Rajasthani": "north",
+  "Gujarati": "west",
+  "Maharashtrian": "west",
+  "Goan": "west",
+  "South Indian": "south",
+  "Hyderabadi": "south",
+  "Bengali": "east",
+  "Bihari": "east",
+  "North-Eastern": "east"
+ },
+ "produce": [
+  {
+   "name": "Mustard greens",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "sarson",
+    "mustard greens",
+    "mustard leaves"
+   ],
+   "dish": "sarson ka saag with makki di roti",
+   "local": "sarson",
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Bathua",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "bathua",
+    "chenopodium"
+   ],
+   "dish": "bathua raita or bathua paratha",
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Fresh fenugreek",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "methi",
+    "fenugreek leaves"
+   ],
+   "dish": "methi thepla or aloo methi",
+   "local": "methi"
+  },
+  {
+   "name": "Red carrots",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "gajar",
+    "carrot"
+   ],
+   "dish": "gajar ka halwa",
+   "local": "gajar"
+  },
+  {
+   "name": "Green peas",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "matar",
+    "green pea",
+    "fresh pea"
+   ],
+   "dish": "matar paneer or matar ki ghugni",
+   "local": "matar"
+  },
+  {
+   "name": "Cauliflower",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "gobi",
+    "gobhi",
+    "cauliflower"
+   ],
+   "dish": "aloo gobhi or gobhi paratha",
+   "local": "gobhi"
+  },
+  {
+   "name": "Radish",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "mooli",
+    "radish",
+    "mullangi"
+   ],
+   "dish": "mooli paratha or mullangi sambar",
+   "local": "mooli"
+  },
+  {
+   "name": "Spinach",
+   "months": [
+    11,
+    12,
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "palak",
+    "spinach",
+    "keerai"
+   ],
+   "dish": "palak paneer or keerai masiyal",
+   "local": "palak"
+  },
+  {
+   "name": "Amla",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "amla",
+    "gooseberry",
+    "nellikai"
+   ],
+   "dish": "amla chutney or amla rice"
+  },
+  {
+   "name": "Sweet potato",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "shakarkandi",
+    "sweet potato"
+   ],
+   "dish": "roasted shakarkandi chaat",
+   "local": "shakarkandi"
+  },
+  {
+   "name": "Fresh turmeric",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "fresh turmeric",
+    "kachi haldi",
+    "raw turmeric"
+   ],
+   "dish": "kachi haldi ki sabzi",
+   "local": "kachi haldi",
+   "regions": [
+    "north",
+    "west"
+   ]
+  },
+  {
+   "name": "Beetroot",
+   "months": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "beetroot",
+    "beet"
+   ],
+   "dish": "beetroot thoran"
+  },
+  {
+   "name": "Surti papdi",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "surti papdi",
+    "papdi",
+    "val papdi"
+   ],
+   "dish": "undhiyu",
+   "regions": [
+    "west"
+   ]
+  },
+  {
+   "name": "Green garlic",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "green garlic",
+    "hara lasun",
+    "lilu lasan"
+   ],
+   "dish": "lilva or green garlic kadhi",
+   "local": "hara lasun",
+   "regions": [
+    "west",
+    "north"
+   ]
+  },
+  {
+   "name": "Hyacinth beans",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "sem",
+    "avarekalu",
+    "avarakkai",
+    "hyacinth bean"
+   ],
+   "dish": "avarekalu saaru",
+   "local": "avarekalu",
+   "regions": [
+    "south",
+    "east"
+   ]
+  },
+  {
+   "name": "Date palm jaggery",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "nolen gur",
+    "date palm jaggery",
+    "khejur gur"
+   ],
+   "dish": "nolen gur payesh",
+   "local": "nolen gur",
+   "regions": [
+    "east"
+   ]
+  },
+  {
+   "name": "Oranges",
+   "months": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "orange",
+    "santra",
+    "narangi"
+   ],
+   "dish": "an orange and roasted peanut salad",
+   "local": "santra"
+  },
+  {
+   "name": "Guava",
+   "months": [
+    11,
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "guava",
+    "amrood",
+    "peru"
+   ],
+   "dish": "guava with chaat masala",
+   "local": "amrood"
+  },
+  {
+   "name": "Strawberries",
+   "months": [
+    12,
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "strawberry",
+    "strawberries"
+   ],
+   "dish": "strawberries with hung curd",
+   "regions": [
+    "west",
+    "north"
+   ]
+  },
+  {
+   "name": "Ber",
+   "months": [
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "ber",
+    "jujube"
+   ],
+   "dish": "ber with black salt",
+   "regions": [
+    "north",
+    "west"
+   ]
+  },
+  {
+   "name": "Fresh green chana",
+   "months": [
+    1,
+    2,
+    3
+   ],
+   "match": [
+    "hara chana",
+    "green chickpea",
+    "cholia"
+   ],
+   "dish": "hara chana sabzi",
+   "local": "hara chana",
+   "regions": [
+    "north",
+    "west"
+   ]
+  },
+  {
+   "name": "Broccoli",
+   "months": [
+    12,
+    1,
+    2
+   ],
+   "match": [
+    "broccoli"
+   ],
+   "dish": "tandoori broccoli"
+  },
+  {
+   "name": "Drumstick",
+   "months": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "match": [
+    "drumstick",
+    "moringa",
+    "sahjan",
+    "murungakkai"
+   ],
+   "dish": "drumstick sambar",
+   "local": "sahjan"
+  },
+  {
+   "name": "Raw mango",
+   "months": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "match": [
+    "raw mango",
+    "kairi",
+    "kaccha aam",
+    "kacha aam"
+   ],
+   "dish": "aam panna",
+   "local": "kairi"
+  },
+  {
+   "name": "Jackfruit",
+   "months": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "match": [
+    "jackfruit",
+    "kathal",
+    "chakka"
+   ],
+   "dish": "kathal ki sabzi",
+   "local": "kathal"
+  },
+  {
+   "name": "Mangoes",
+   "months": [
+    4,
+    5,
+    6,
+    7
+   ],
+   "match": [
+    "mango",
+    "aam"
+   ],
+   "dish": "aamras",
+   "local": "aam"
+  },
+  {
+   "name": "Watermelon",
+   "months": [
+    3,
+    4,
+    5,
+    6
+   ],
+   "match": [
+    "watermelon",
+    "tarbooz"
+   ],
+   "dish": "watermelon rind sabzi",
+   "local": "tarbooz"
+  },
+  {
+   "name": "Cucumber",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "match": [
+    "cucumber",
+    "kheera",
+    "kakdi"
+   ],
+   "dish": "kheera raita",
+   "local": "kheera"
+  },
+  {
+   "name": "Bottle gourd",
+   "months": [
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "lauki",
+    "bottle gourd",
+    "doodhi",
+    "dudhi",
+    "sorakaya"
+   ],
+   "dish": "lauki chana dal",
+   "local": "lauki"
+  },
+  {
+   "name": "Ridge gourd",
+   "months": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "turai",
+    "tori",
+    "ridge gourd",
+    "beerakaya"
+   ],
+   "dish": "turai moong dal",
+   "local": "turai"
+  },
+  {
+   "name": "Okra",
+   "months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "bhindi",
+    "okra",
+    "vendakkai"
+   ],
+   "dish": "kurkuri bhindi",
+   "local": "bhindi"
+  },
+  {
+   "name": "Bitter gourd",
+   "months": [
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "karela",
+    "bitter gourd",
+    "pavakkai"
+   ],
+   "dish": "stuffed karela",
+   "local": "karela"
+  },
+  {
+   "name": "Pointed gourd",
+   "months": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "parwal",
+    "potol",
+    "pointed gourd"
+   ],
+   "dish": "aloo potoler dorma",
+   "local": "parwal",
+   "regions": [
+    "east",
+    "north"
+   ]
+  },
+  {
+   "name": "Corn",
+   "months": [
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "corn",
+    "bhutta",
+    "makai",
+    "makkai"
+   ],
+   "dish": "roasted bhutta with lemon and salt",
+   "local": "bhutta"
+  },
+  {
+   "name": "Jamun",
+   "months": [
+    6,
+    7
+   ],
+   "match": [
+    "jamun"
+   ],
+   "dish": "jamun with black salt"
+  },
+  {
+   "name": "Colocasia leaves",
+   "months": [
+    7,
+    8,
+    9
+   ],
+   "match": [
+    "arbi leaves",
+    "patra",
+    "colocasia leaves",
+    "alu vadi"
+   ],
+   "dish": "patra or alu vadi",
+   "local": "arbi ke patte",
+   "regions": [
+    "west"
+   ]
+  },
+  {
+   "name": "Pomegranate",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "match": [
+    "pomegranate",
+    "anar"
+   ],
+   "dish": "anar raita",
+   "local": "anar"
+  },
+  {
+   "name": "Pumpkin",
+   "months": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "match": [
+    "pumpkin",
+    "kaddu",
+    "kumro",
+    "kaddoo"
+   ],
+   "dish": "khatta meetha kaddu",
+   "local": "kaddu"
+  },
+  {
+   "name": "Custard apple",
+   "months": [
+    9,
+    10,
+    11
+   ],
+   "match": [
+    "custard apple",
+    "sitaphal",
+    "sharifa"
+   ],
+   "dish": "sitaphal basundi",
+   "local": "sitaphal",
+   "regions": [
+    "west",
+    "south"
+   ]
+  },
+  {
+   "name": "Water chestnut",
+   "months": [
+    10,
+    11,
+    12
+   ],
+   "match": [
+    "singhara",
+    "water chestnut"
+   ],
+   "dish": "boiled singhara with chutney",
+   "local": "singhara",
+   "regions": [
+    "north",
+    "east"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,292 @@
+{
+ "_about": "Dates checked against two published calendars for New Delhi. Festivals that follow the moon by sight (Eid) are left out because their date is only known a day before. No \"regions\" = celebrated across the country.",
+ "festivals": [
+  {
+   "name": "Christmas",
+   "date": "2026-12-25",
+   "dishes": [
+    "plum cake",
+    "kulkuls",
+    "rose cookies",
+    "kalkals"
+   ]
+  },
+  {
+   "name": "New Year's Eve",
+   "date": "2026-12-31",
+   "dishes": [
+    "paneer tikka",
+    "hot chocolate",
+    "chilli garlic noodles"
+   ]
+  },
+  {
+   "name": "Lohri",
+   "date": "2027-01-14",
+   "dishes": [
+    "gajak",
+    "rewri",
+    "til ladoo",
+    "sarson ka saag",
+    "gur ka kheer"
+   ],
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Makar Sankranti",
+   "date": "2027-01-15",
+   "dishes": [
+    "til gud ladoo",
+    "puran poli",
+    "undhiyu",
+    "dahi chura"
+   ],
+   "regions": [
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "name": "Pongal",
+   "date": "2027-01-15",
+   "dishes": [
+    "sakkarai pongal",
+    "ven pongal",
+    "medu vada"
+   ],
+   "regions": [
+    "south"
+   ]
+  },
+  {
+   "name": "Republic Day",
+   "date": "2027-01-26",
+   "dishes": [
+    "tiranga pulao",
+    "tricolour dhokla"
+   ]
+  },
+  {
+   "name": "Vasant Panchami",
+   "date": "2027-02-11",
+   "dishes": [
+    "kesari halwa",
+    "meethe chawal",
+    "khichuri"
+   ],
+   "regions": [
+    "north",
+    "east"
+   ]
+  },
+  {
+   "name": "Maha Shivaratri",
+   "date": "2027-03-06",
+   "dishes": [
+    "sabudana khichdi",
+    "kuttu ki puri",
+    "thandai"
+   ],
+   "note": "Many people fast: suggest vrat food."
+  },
+  {
+   "name": "Holi",
+   "date": "2027-03-22",
+   "dishes": [
+    "gujiya",
+    "thandai",
+    "dahi vada",
+    "puran poli"
+   ],
+   "regions": [
+    "north",
+    "west",
+    "east"
+   ]
+  },
+  {
+   "name": "Ugadi",
+   "date": "2027-04-07",
+   "dishes": [
+    "ugadi pachadi",
+    "pulihora",
+    "bobbatlu"
+   ],
+   "regions": [
+    "south"
+   ]
+  },
+  {
+   "name": "Gudi Padwa",
+   "date": "2027-04-07",
+   "dishes": [
+    "puran poli",
+    "shrikhand puri"
+   ],
+   "regions": [
+    "west"
+   ]
+  },
+  {
+   "name": "Baisakhi",
+   "date": "2027-04-14",
+   "dishes": [
+    "meethe peele chawal",
+    "kada prasad",
+    "chole bhature"
+   ],
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Vishu",
+   "date": "2027-04-14",
+   "dishes": [
+    "vishu kanji",
+    "mambazha pulissery"
+   ],
+   "regions": [
+    "south"
+   ]
+  },
+  {
+   "name": "Bengali New Year and Bihu",
+   "date": "2027-04-15",
+   "dishes": [
+    "luchi",
+    "aloo dum",
+    "til pitha",
+    "mishti doi"
+   ],
+   "regions": [
+    "east"
+   ]
+  },
+  {
+   "name": "Independence Day",
+   "date": "2027-08-15",
+   "dishes": [
+    "tiranga dhokla",
+    "jalebi"
+   ]
+  },
+  {
+   "name": "Raksha Bandhan",
+   "date": "2027-08-17",
+   "dishes": [
+    "kaju katli",
+    "coconut barfi",
+    "ghevar"
+   ]
+  },
+  {
+   "name": "Janmashtami",
+   "date": "2027-08-25",
+   "dishes": [
+    "panjiri",
+    "makhan mishri",
+    "gopalkala"
+   ]
+  },
+  {
+   "name": "Ganesh Chaturthi",
+   "date": "2027-09-04",
+   "dishes": [
+    "ukadiche modak",
+    "kozhukattai",
+    "puran poli"
+   ]
+  },
+  {
+   "name": "Onam",
+   "date": "2027-09-12",
+   "dishes": [
+    "avial",
+    "ada pradhaman",
+    "olan",
+    "sambar"
+   ],
+   "regions": [
+    "south"
+   ]
+  },
+  {
+   "name": "Navratri",
+   "date": "2027-09-30",
+   "dishes": [
+    "kuttu ki roti",
+    "sabudana vada",
+    "singhare ka halwa"
+   ],
+   "note": "Many people fast for nine days: suggest vrat food."
+  },
+  {
+   "name": "Dussehra",
+   "date": "2027-10-09",
+   "dishes": [
+    "jalebi fafda",
+    "mysore pak",
+    "sandesh"
+   ]
+  },
+  {
+   "name": "Karwa Chauth",
+   "date": "2027-10-18",
+   "dishes": [
+    "sargi pheni",
+    "aloo puri",
+    "kheer"
+   ],
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Diwali",
+   "date": "2027-10-29",
+   "dishes": [
+    "besan ladoo",
+    "chakli",
+    "kaju katli",
+    "namak pare"
+   ]
+  },
+  {
+   "name": "Chhath Puja",
+   "date": "2027-11-04",
+   "dishes": [
+    "thekua",
+    "kaddu bhaat",
+    "rasiao"
+   ],
+   "regions": [
+    "east"
+   ]
+  },
+  {
+   "name": "Guru Nanak Jayanti",
+   "date": "2027-11-14",
+   "dishes": [
+    "kada prasad",
+    "langar wali dal",
+    "kheer"
+   ],
+   "regions": [
+    "north"
+   ]
+  },
+  {
+   "name": "Christmas",
+   "date": "2027-12-25",
+   "dishes": [
+    "plum cake",
+    "kulkuls",
+    "rose cookies"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "_about": "A warm drink for each day, in turn.",
+ "drinks": [
+  {
+   "name": "Adrak wali chai",
+   "note": "Ginger, cardamom and a slow boil."
+  },
+  {
+   "name": "Haldi doodh",
+   "note": "Warm milk with turmeric and black pepper."
+  },
+  {
+   "name": "Kashmiri kahwa",
+   "note": "Green tea with saffron, cinnamon and almonds."
+  },
+  {
+   "name": "Sulaimani chai",
+   "note": "Black tea with lemon and spice, no milk."
+  },
+  {
+   "name": "Tomato shorba",
+   "note": "Thin, peppery and good before dinner."
+  },
+  {
+   "name": "Pepper rasam",
+   "note": "Drink it from a mug on a cold evening."
+  },
+  {
+   "name": "Badam doodh",
+   "note": "Almond milk with saffron."
+  },
+  {
+   "name": "Tulsi ginger kadha",
+   "note": "Tulsi, ginger and black pepper, simmered."
+  },
+  {
+   "name": "Filter coffee",
+   "note": "Frothy, strong and steaming."
+  },
+  {
+   "name": "Hot jaggery lemon water",
+   "note": "Two minutes, and it warms you through."
+  }
+ ]
+}
