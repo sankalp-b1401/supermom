@@ -1,13 +1,14 @@
-import { Bell } from 'lucide-react-native';
+import { Bell, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { ICON_STROKE } from '@/components/TabBar';
-import { Button, Card, Text, toast } from '@/components/ui';
+import { Button, Disclosure, Link, Medal, Text, toast, Toggle } from '@/components/ui';
 import type { Goal } from '@/lib/goals';
 import { enableNotifications } from '@/lib/notifications';
 import {
+  isOver,
   loadReminders,
+  reminderTime,
   saveReminder,
   scheduleText,
   suggestedReminder,
@@ -15,15 +16,17 @@ import {
   type Reminder,
   type ReminderDraft,
 } from '@/lib/reminders';
-import { colors, spacing } from '@/theme/tokens';
 
 import { NotificationNotice } from './NotificationNotice';
 import { ReminderSheet } from './ReminderSheet';
 
-/** One reminder: what and when, with a switch to pause it. Tap to edit. */
-export function ReminderRow({ reminder: r, note, onEdit }: { reminder: Reminder; note?: string; onEdit: (r: ReminderDraft) => void }) {
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** One reminder: when and what, with a switch to pause it. Tap to edit. */
+export function ReminderRow({ reminder: r, icon = Bell, onEdit }: { reminder: Reminder; icon?: LucideIcon; onEdit: (r: ReminderDraft) => void }) {
   const [busy, setBusy] = useState(false);
-  const over = r.schedule.type === 'ONCE' && !r.enabled;
+  const over = isOver(r);
+  const when = reminderTime(r.schedule);
 
   async function toggle(enabled: boolean) {
     if (over) return onEdit(r); // its time has passed: pick a new one
@@ -31,7 +34,7 @@ export function ReminderRow({ reminder: r, note, onEdit }: { reminder: Reminder;
     try {
       await saveReminder({ ...r, enabled });
     } catch (e) {
-      toast({ message: e instanceof Error ? e.message : String(e), kind: 'error' });
+      toast({ message: errText(e), kind: 'error' });
     } finally {
       setBusy(false);
     }
@@ -41,32 +44,27 @@ export function ReminderRow({ reminder: r, note, onEdit }: { reminder: Reminder;
     <View style={styles.row}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Edit reminder ${r.title}`}
+        accessibilityLabel={`Edit reminder ${r.title}, ${over ? 'done' : scheduleText(r.schedule)}`}
         onPress={() => onEdit(r)}
-        style={({ pressed }) => [styles.text, pressed && { opacity: 0.7 }]}>
-        <Text numberOfLines={1} color={r.enabled ? 'ink' : 'muted'}>
-          {r.title}
-        </Text>
-        <Text variant="small" color="muted">
-          {over ? 'Done' : scheduleText(r.schedule)}
-          {note ? ` · ${note}` : ''}
-        </Text>
+        style={({ pressed }) => [styles.main, pressed && { opacity: 0.65 }]}>
+        <Medal icon={icon} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text variant={over ? 'bodyStrong' : 'dish'} color={r.enabled || over ? 'ink' : 'muted'} numberOfLines={2}>
+            {over ? r.title : when.time}
+          </Text>
+          <Text variant="small" color="muted" numberOfLines={2}>
+            {over ? 'Done' : [r.title, when.days].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
       </Pressable>
-      <Switch
-        accessibilityLabel={`${r.title} on`}
-        value={!!r.enabled}
-        disabled={busy}
-        onValueChange={toggle}
-        trackColor={{ true: colors.maroon, false: colors.line }}
-        thumbColor={colors.white}
-      />
+      <Toggle label={`${r.title} on`} value={!!r.enabled && !over} disabled={busy} onChange={(on) => void toggle(on)} />
     </View>
   );
 }
 
 /** On a goal's page: its reminders, or the one Supermom suggests, accepted with one tap. */
 export function GoalReminders({ goal }: { goal: Goal }) {
-  const { items, status } = useReminders();
+  const { items, status, error } = useReminders();
   const [draft, setDraft] = useState<ReminderDraft | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -82,47 +80,52 @@ export function GoalReminders({ goal }: { goal: Goal }) {
       toast({ message: 'Reminder set', kind: 'success' });
       void enableNotifications();
     } catch (e) {
-      toast({ message: e instanceof Error ? e.message : String(e), kind: 'error' });
+      toast({ message: errText(e), kind: 'error' });
     } finally {
       setBusy(false);
     }
   }
 
-  if (status !== 'ready') return null;
   return (
-    <Card flat style={{ gap: spacing.sm }}>
-      <View style={styles.head}>
-        <Bell size={18} strokeWidth={ICON_STROKE} color={colors.maroon} />
-        <Text variant="bodyStrong">{mine.length ? 'Reminders' : 'Want a nudge?'}</Text>
-      </View>
-      {mine.length ? (
-        <>
-          <NotificationNotice />
-          {mine.map((r) => (
-            <ReminderRow key={r.id} reminder={r} onEdit={setDraft} />
-          ))}
-          <Button title="Add another" variant="ghost" size="sm" onPress={() => setDraft(suggestion)} />
-        </>
-      ) : (
-        <>
-          <Text color="muted">
-            “{suggestion.title}” {scheduleText(suggestion.schedule).replace(/^E/, 'e')}. I’ll skip it when you’ve already met
-            the goal.
-          </Text>
-          <View style={styles.actions}>
-            <Button title="Remind me" size="sm" loading={busy} onPress={accept} />
-            <Button title="Change it" size="sm" variant="ghost" disabled={busy} onPress={() => setDraft(suggestion)} />
-          </View>
-        </>
-      )}
+    <View>
+      <Disclosure title="Reminders" open>
+        {status === 'error' ? (
+          <>
+            <Text color="muted">{error}</Text>
+            <Link title="Try again" align="left" onPress={() => void loadReminders()} />
+          </>
+        ) : status !== 'ready' ? (
+          <Text color="muted">Loading…</Text>
+        ) : mine.length ? (
+          <>
+            <NotificationNotice />
+            {mine.map((r) => (
+              <ReminderRow key={r.id} reminder={r} onEdit={setDraft} />
+            ))}
+            <Link title="Add another" align="left" onPress={() => setDraft(suggestion)} />
+          </>
+        ) : (
+          <>
+            <Text color="muted">
+              {suggestion.title} {scheduleText(suggestion.schedule).replace(/^E/, 'e')}.
+            </Text>
+            <Text variant="small" color="muted">
+              Skipped if you reach your target.
+            </Text>
+            <View style={styles.actions}>
+              <Button title="Remind me" grow loading={busy} onPress={() => void accept()} />
+              <Button title="Change" variant="secondary" grow disabled={busy} onPress={() => setDraft(suggestion)} />
+            </View>
+          </>
+        )}
+      </Disclosure>
       <ReminderSheet draft={draft} onClose={() => setDraft(null)} />
-    </Card>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
-  text: { flex: 1, gap: 2, paddingVertical: spacing.xs },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 70 },
+  main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  actions: { flexDirection: 'row', gap: 10, paddingTop: 4 },
 });

@@ -1,16 +1,15 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { ChevronRight, Target } from 'lucide-react-native';
-import { createElement, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Pencil } from 'lucide-react-native';
+import { Fragment, useCallback, useState } from 'react';
+import { BackHandler, StyleSheet, View } from 'react-native';
 
-import { FormScreen } from '@/components/FormScreen';
 import { goalIcon } from '@/components/goals/look';
-import { ICON_STROKE } from '@/components/TabBar';
-import { Button, Card, Chip, Input, Text, toast } from '@/components/ui';
+import { goBack, Mast, Page, Pair, TopBar } from '@/components/Page';
+import { Button, Chip, Chips, Dashes, Input, Link, Recovery, Row, Skeleton, Text, toast } from '@/components/ui';
 import { localDate } from '@/lib/goal-progress';
+import { nutrient, NUTRIENTS, saveGoal, TEMPLATES, useGoals, useToday, type Goal, type GoalTemplate } from '@/lib/goals';
 import { isWinter } from '@/lib/seasonal';
-import { goalRuleText, nutrient, NUTRIENTS, saveGoal, TEMPLATES, useGoals, useToday, type Goal, type GoalTemplate } from '@/lib/goals';
-import { colors, spacing } from '@/theme/tokens';
+import { colors, fonts, radii } from '@/theme/tokens';
 
 type Form = {
   templateId: string | null;
@@ -44,16 +43,24 @@ const OWN: Form = {
   nutrientKey: 'fiberG',
   title: '',
   comparator: 'AT_LEAST',
-  target: '',
+  target: '1',
   targetMax: '',
   unit: 'times',
   period: 'DAILY',
 };
 
+const EVERY = { DAILY: 'Daily', WEEKLY: 'Weekly', MONTHLY: 'Monthly' } as const;
+/** "Daily · from meals", "Daily limit", "Daily · count by katori". */
+const templateNote = (t: GoalTemplate) => {
+  const every = EVERY[t.period ?? 'DAILY'];
+  if (t.kind === 'HABIT') return `${every} · count by ${(t.unit ?? 'times').replace(/(ss)es$|s$/, '$1')}`;
+  return t.comparator === 'AT_MOST' ? `${every} limit` : `${every} · from meals`;
+};
+
 /** New goal (pick a template or make your own), or edit one (`id`). */
 export default function GoalEditScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { items } = useGoals();
+  const { items, status } = useGoals();
   const [chosen, setChosen] = useState<Form | null>(null);
   const editing = items.find((i) => i.goal.id === id)?.goal;
   const left = TEMPLATES.filter((t) => !items.some((i) => i.goal.templateId === t.templateId));
@@ -62,62 +69,60 @@ export default function GoalEditScreen() {
   const rest = left.filter((t) => !cold.includes(t));
   const form = chosen ?? (editing ? toForm(editing) : null);
 
-  if (id && !editing) {
-    return (
-      <Text color="muted" align="center" style={{ padding: spacing.xl }}>
-        This goal is gone. It may have been deleted.
-      </Text>
-    );
-  }
-  return (
-    <>
-      <Stack.Screen options={{ title: id ? 'Edit goal' : 'New goal' }} />
-      {form ? (
-        <GoalForm key={form.templateId ?? 'own'} initial={form} id={id} onBack={id ? undefined : () => setChosen(null)} />
-      ) : (
-        <FormScreen subtitle="Start from one of these, or make your own. You can change the numbers next.">
-          {cold.length > 0 && (
-            <Text variant="heading" color="maroonInk">
-              For winter ❄️
-            </Text>
-          )}
-          {cold.map((t) => (
-            <TemplateCard key={t.templateId} template={t} why onPress={() => setChosen(toForm(t))} />
-          ))}
-          {cold.length > 0 && (
-            <Text variant="heading" color="maroonInk">
-              Any time
-            </Text>
-          )}
-          {rest.map((t) => (
-            <TemplateCard key={t.templateId} template={t} onPress={() => setChosen(toForm(t))} />
-          ))}
-          <Card flat tone="cream" onPress={() => setChosen(OWN)} style={styles.template}>
-            <Target size={24} strokeWidth={ICON_STROKE} color={colors.maroon} />
-            <Text variant="bodyStrong" style={{ flex: 1 }}>
-              Make your own
-            </Text>
-            <ChevronRight size={18} strokeWidth={ICON_STROKE} color={colors.muted} />
-          </Card>
-        </FormScreen>
-      )}
-    </>
+  // The phone's back button goes from the form to the choices first, like the page's own.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (!chosen) return false;
+        setChosen(null);
+        return true;
+      });
+      return () => sub.remove();
+    }, [chosen]),
   );
-}
 
-function TemplateCard({ template: t, why, onPress }: { template: GoalTemplate; why?: boolean; onPress: () => void }) {
+  if (form)
+    return <GoalForm key={form.templateId ?? 'own'} initial={form} id={id} onBack={id ? undefined : () => setChosen(null)} />;
+  if (id)
+    return (
+      <Page top={<TopBar label="Edit goal" />}>
+        {status === 'ready' || status === 'error' ? (
+          <Recovery art="water" title="Goal unavailable" message="It may have been deleted." retryTitle="See my goals" onRetry={() => router.navigate('/goals')} />
+        ) : (
+          <Skeleton height={140} />
+        )}
+      </Page>
+    );
   return (
-    <Card flat onPress={onPress} style={styles.template}>
-      {createElement(goalIcon(t.templateId), { size: 24, strokeWidth: ICON_STROKE, color: colors.maroon })}
-      <View style={{ flex: 1 }}>
-        <Text variant="bodyStrong">{t.title}</Text>
-        <Text variant="small" color="muted">
-          {goalRuleText(t)}
-          {why ? `. ${t.why}` : ''}
-        </Text>
-      </View>
-      <ChevronRight size={18} strokeWidth={ICON_STROKE} color={colors.muted} />
-    </Card>
+    <Page
+      top={<TopBar label="New goal" />}
+      header={<Mast eyebrow="Pick a template" title={'What matters\nto you?'} art="basket" />}
+      footer={<Button title="Custom goal" variant="secondary" icon={Pencil} fullWidth onPress={() => setChosen(OWN)} />}>
+      {cold.length > 0 && (
+        <>
+          <Text variant="heading">In season</Text>
+          <View style={styles.season}>
+            {cold.map((t, i) => (
+              <Fragment key={t.templateId}>
+                {i > 0 && <Dashes color={colors.outline} />}
+                <Row icon={goalIcon(t.templateId)} title={t.title} note={templateNote(t)} onPress={() => setChosen(toForm(t))} />
+              </Fragment>
+            ))}
+          </View>
+        </>
+      )}
+      {rest.length > 0 && (
+        <>
+          <Text variant="heading">Everyday goals</Text>
+          <View>
+            {rest.map((t, i) => (
+              <Row key={t.templateId} line={i > 0} icon={goalIcon(t.templateId)} title={t.title} note={templateNote(t)} onPress={() => setChosen(toForm(t))} />
+            ))}
+          </View>
+        </>
+      )}
+      {!left.length && <Text color="muted">You’re following every template already. Make a goal of your own.</Text>}
+    </Page>
   );
 }
 
@@ -133,15 +138,13 @@ function Choice<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <View style={{ gap: spacing.xs }}>
-      <Text variant="small" color="muted" style={{ fontWeight: '600' }}>
-        {label}
-      </Text>
-      <View style={styles.chips}>
+    <View style={{ gap: 10 }}>
+      <Text variant="label">{label}</Text>
+      <Chips>
         {options.map(([v, text]) => (
           <Chip key={v} label={text} selected={v === value} onPress={() => onChange(v)} />
         ))}
-      </View>
+      </Chips>
     </View>
   );
 }
@@ -190,7 +193,7 @@ function GoalForm({ initial, id, onBack }: { initial: Form; id?: string; onBack?
         id,
       );
       // A new goal opens on its page, where Supermom suggests a reminder for it.
-      if (id) router.back();
+      if (id) goBack();
       else router.replace({ pathname: '/goal/[id]', params: { id: saved.id } });
       toast({ message: id ? 'Goal updated' : 'Goal added', kind: 'success' });
     } catch (e) {
@@ -199,38 +202,83 @@ function GoalForm({ initial, id, onBack }: { initial: Form; id?: string; onBack?
     }
   }
 
+  const often = (
+    <Choice
+      label="How often?"
+      value={f.period}
+      options={[
+        ['DAILY', 'Every day'],
+        ['WEEKLY', 'Every week'],
+        ['MONTHLY', 'Every month'],
+      ]}
+      onChange={(period) => set({ period })}
+    />
+  );
+  const aim = !habit && (
+    <Choice
+      label="Aim for"
+      value={f.comparator}
+      options={[
+        ['AT_LEAST', 'At least'],
+        ['AT_MOST', 'At most'],
+        ['RANGE', 'Between'],
+      ]}
+      onChange={(comparator) => set({ comparator })}
+    />
+  );
+  const inUnit = unit ? ` (${unit})` : '';
+  const first = (
+    <Input
+      label={range ? `From${inUnit}` : own && habit ? 'Amount' : `${EVERY[f.period]} ${f.comparator === 'AT_MOST' ? 'limit' : 'target'}${inUnit}`}
+      value={f.target}
+      onChangeText={(t) => set({ target: t })}
+      keyboardType="decimal-pad"
+      error={tried ? errors.target : undefined}
+      style={!own && styles.amount}
+    />
+  );
+  const amount =
+    range || (own && habit) ? (
+      <Pair>
+        <View style={{ flex: 1 }}>{first}</View>
+        <View style={{ flex: 1 }}>
+          {range ? (
+            <Input
+              label={`To${inUnit}`}
+              value={f.targetMax}
+              onChangeText={(t) => set({ targetMax: t })}
+              keyboardType="decimal-pad"
+              error={tried ? errors.max : undefined}
+              style={!own && styles.amount}
+            />
+          ) : (
+            <Input label="Unit" value={f.unit} onChangeText={(t) => set({ unit: t })} placeholder="times" autoCapitalize="none" maxLength={20} />
+          )}
+        </View>
+      </Pair>
+    ) : (
+      first
+    );
+
   return (
-    <FormScreen
-      title={own ? undefined : f.title}
-      subtitle={f.why}
+    <Page
+      top={<TopBar label={id ? 'Edit goal' : 'New goal'} onBack={onBack ?? goBack} />}
+      header={
+        own ? (
+          <Mast eyebrow="Custom goal" title={id ? f.title || 'Your goal' : habit ? 'Name\nyour habit' : 'Follow a nutrient'} art="timer" />
+        ) : (
+          <Mast eyebrow={habit ? 'Count it yourself' : 'From meals'} title={initial.title} art={f.templateId === 'water' || f.templateId === 'fruit' ? 'water' : 'basket'} />
+        )
+      }
       footer={
         <>
           <Button title={id ? 'Save changes' : 'Add goal'} fullWidth loading={busy} onPress={save} />
-          {onBack && <Button title="Choose another" variant="ghost" fullWidth onPress={onBack} />}
+          {onBack && <Link title="Choose another" disabled={busy} onPress={onBack} />}
         </>
       }>
-      {own && !id && (
-        <Choice
-          label="What kind?"
-          value={f.kind}
-          options={[
-            ['HABIT', 'Something I tick off'],
-            ['NUTRIENT', 'A nutrient from my meals'],
-          ]}
-          onChange={(kind) => set({ kind })}
-        />
-      )}
-      {own && !habit && !id && (
-        <Choice
-          label="Which nutrient?"
-          value={f.nutrientKey}
-          options={NUTRIENTS.map((n) => [n.key, n.label])}
-          onChange={(nutrientKey) => set({ nutrientKey })}
-        />
-      )}
       {own && (
         <Input
-          label="Name"
+          label="Goal name"
           value={f.title}
           onChangeText={(t) => set({ title: t })}
           placeholder={habit ? 'Walk after dinner' : followed?.label}
@@ -238,67 +286,34 @@ function GoalForm({ initial, id, onBack }: { initial: Form; id?: string; onBack?
           maxLength={40}
         />
       )}
-      <Choice
-        label="How often?"
-        value={f.period}
-        options={[
-          ['DAILY', 'Every day'],
-          ['WEEKLY', 'Every week'],
-          ['MONTHLY', 'Every month'],
-        ]}
-        onChange={(period) => set({ period })}
-      />
-      {!habit && (
+      {own && !id && (
         <Choice
-          label="Aim for"
-          value={f.comparator}
+          label="Tracking"
+          value={f.kind}
           options={[
-            ['AT_LEAST', 'At least'],
-            ['AT_MOST', 'At most'],
-            ['RANGE', 'Between'],
+            ['HABIT', 'Tick it off'],
+            ['NUTRIENT', 'From meals'],
           ]}
-          onChange={(comparator) => set({ comparator })}
+          onChange={(kind) => set({ kind })}
         />
       )}
-      <View style={{ flexDirection: 'row', gap: spacing.md }}>
-        <View style={{ flex: 1 }}>
-          <Input
-            label={`${range ? 'From' : 'How much'}${unit && !(own && habit) ? ` (${unit})` : ''}`}
-            value={f.target}
-            onChangeText={(t) => set({ target: t })}
-            keyboardType="decimal-pad"
-            error={tried ? errors.target : undefined}
-          />
-        </View>
-        {range && (
-          <View style={{ flex: 1 }}>
-            <Input
-              label={`To (${unit})`}
-              value={f.targetMax}
-              onChangeText={(t) => set({ targetMax: t })}
-              keyboardType="decimal-pad"
-              error={tried ? errors.max : undefined}
-            />
-          </View>
-        )}
-        {own && habit && (
-          <View style={{ flex: 1 }}>
-            <Input
-              label="Counted in"
-              value={f.unit}
-              onChangeText={(t) => set({ unit: t })}
-              placeholder="times"
-              autoCapitalize="none"
-              maxLength={20}
-            />
-          </View>
-        )}
-      </View>
-    </FormScreen>
+      {own && !habit && !id && (
+        <Choice
+          label="Nutrient"
+          value={f.nutrientKey}
+          options={NUTRIENTS.map((n) => [n.key, n.label])}
+          onChange={(nutrientKey) => set({ nutrientKey })}
+        />
+      )}
+      {amount}
+      {aim}
+      {often}
+      {f.why && <Text color="muted">{f.why}</Text>}
+    </Page>
   );
 }
 
 const styles = StyleSheet.create({
-  template: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  season: { paddingHorizontal: 14, borderRadius: radii.xl, backgroundColor: colors.cream2 },
+  amount: { fontFamily: fonts.serif, fontSize: 27, color: colors.burgundy },
 });

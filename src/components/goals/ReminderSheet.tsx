@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Button, Chip, Input, Sheet, Stepper, Text, toast } from '@/components/ui';
+import { Button, Chip, Chips, Input, Sheet, Stepper, Text, toast, Toggle } from '@/components/ui';
 import { enableNotifications } from '@/lib/notifications';
 import {
   clock,
@@ -13,7 +13,7 @@ import {
   type ReminderDraft,
   type ScheduleSpec,
 } from '@/lib/reminders';
-import { colors, spacing } from '@/theme/tokens';
+import { colors, radii } from '@/theme/tokens';
 
 type Kind = ScheduleSpec['type'];
 const KINDS: [Kind, string][] = [
@@ -24,15 +24,19 @@ const KINDS: [Kind, string][] = [
 const COMMON = ['08:00', '13:00', '18:00', '20:00'];
 const DAY = 24 * 60;
 
+/** "8 am", "6 pm". */
+const short = (t: string) => clock(t).replace(':00', '');
+const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 /** The time with − and + (15 minutes at a time, or `step`). */
 function TimeStepper({ label, value, step = 15, onChange }: { label: string; value: string; step?: number; onChange: (t: string) => void }) {
   const move = (by: number) => onChange(toTime((toMinutes(value) + by + DAY) % DAY));
   return (
-    <View style={styles.line}>
-      <Text variant="small" color="muted" style={{ flex: 1, fontWeight: '600' }}>
+    <View style={styles.time}>
+      <Text variant="sheet" style={{ flex: 1 }}>
         {label}
       </Text>
-      <Stepper label={label} value={clock(value)} onMinus={() => move(-step)} onPlus={() => move(step)} />
+      <Stepper big label={label.toLowerCase()} value={clock(value)} onMinus={() => move(-step)} onPlus={() => move(step)} />
     </View>
   );
 }
@@ -40,7 +44,7 @@ function TimeStepper({ label, value, step = 15, onChange }: { label: string; val
 /** Create or edit a reminder. `draft` null = closed. A reminder with no goal can also be for one time only. */
 export function ReminderSheet({ draft, onClose }: { draft: ReminderDraft | null; onClose: () => void }) {
   return (
-    <Sheet visible={!!draft} onClose={onClose} title={draft?.id ? 'Edit reminder' : 'New reminder'}>
+    <Sheet visible={!!draft} onClose={onClose} title={draft?.id ? 'Edit reminder' : 'Set a reminder'}>
       {draft && <Editor key={draft.id ?? 'new'} draft={draft} onClose={onClose} />}
     </Sheet>
   );
@@ -56,15 +60,24 @@ function Editor({ draft, onClose }: { draft: ReminderDraft; onClose: () => void 
   const [every, setEvery] = useState(s.intervalMinutes ?? 120);
   const [from, setFrom] = useState(s.windowStart ?? '09:00');
   const [to, setTo] = useState(s.windowEnd ?? '21:00');
-  const [tomorrow, setTomorrow] = useState(!!once && once.toDateString() !== new Date().toDateString());
+  // The day of a one-time reminder. A new one starts at the next time that is still to come.
+  const [opened] = useState(() => new Date());
+  const today = dayStart(opened);
+  const tomorrow = dayStart(new Date(opened.getFullYear(), opened.getMonth(), opened.getDate() + 1));
+  const later = once && once > opened && dayStart(once) > tomorrow ? dayStart(once) : null; // set for further ahead (the Ask chat)
+  const [day, setDay] = useState(() => {
+    if (later) return later;
+    const passed = toMinutes(time) <= opened.getHours() * 60 + opened.getMinutes();
+    return once && once > opened ? dayStart(once) : passed ? tomorrow : today;
+  });
   const [skip, setSkip] = useState(draft.smartSkip !== false);
+  const [past, setPast] = useState(false); // they asked for a time that has gone by
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
 
   function schedule(): ScheduleSpec {
     if (kind === 'INTERVAL') return { type: kind, intervalMinutes: every, windowStart: from, windowEnd: to };
     if (kind === 'ONCE') {
-      const at = new Date();
-      at.setDate(at.getDate() + (tomorrow ? 1 : 0));
+      const at = new Date(day);
       at.setHours(0, toMinutes(time), 0, 0);
       return { type: kind, at: at.toISOString() };
     }
@@ -74,6 +87,7 @@ function Editor({ draft, onClose }: { draft: ReminderDraft; onClose: () => void 
   }
 
   async function run(what: 'save' | 'delete') {
+    if (what === 'save' && kind === 'ONCE' && Date.parse(schedule().at!) <= Date.now()) return setPast(true);
     setBusy(what);
     try {
       if (what === 'delete') await removeReminder(draft.id!);
@@ -90,87 +104,132 @@ function Editor({ draft, onClose }: { draft: ReminderDraft; onClose: () => void 
   const kinds: [Kind, string][] = draft.goalId ? KINDS : [['ONCE', 'Once'], ...KINDS];
   return (
     <>
-      <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: spacing.md }} keyboardShouldPersistTaps="handled">
-        <Input label="What should I say?" value={title} onChangeText={setTitle} placeholder="Soak the rajma" maxLength={60} />
-        <View style={styles.chips}>
-          {kinds.map(([k, label]) => (
-            <Chip key={k} label={label} selected={k === kind} onPress={() => setKind(k)} />
-          ))}
-        </View>
-
-        {kind === 'WEEKLY' && (
-          <View style={styles.chips}>
-            {DAY_NAMES.map((name, i) => {
-              const on = days.includes(i + 1);
-              return (
+      <Input label="Message" value={title} onChangeText={setTitle} placeholder="Soak the chana" maxLength={60} />
+      {kind === 'INTERVAL' ? (
+        <>
+          <TimeStepper label="From" value={from} step={30} onChange={setFrom} />
+          <TimeStepper label="Until" value={to} step={30} onChange={setTo} />
+        </>
+      ) : (
+        <TimeStepper
+          label="Time"
+          value={time}
+          onChange={(t) => {
+            setTime(t);
+            setPast(false);
+          }}
+        />
+      )}
+      <Group label="Repeat">
+        {kinds.map(([k, label]) => (
+          <Chip key={k} label={label} selected={k === kind} onPress={() => setKind(k)} />
+        ))}
+      </Group>
+      {kind === 'WEEKLY' && (
+        <Group label="Days">
+          {DAY_NAMES.map((name, i) => {
+            const on = days.includes(i + 1);
+            return (
+              <Chip
+                key={name}
+                multi
+                label={name}
+                selected={on}
+                onPress={() => setDays(on ? days.filter((d) => d !== i + 1) : [...days, i + 1])}
+              />
+            );
+          })}
+        </Group>
+      )}
+      {kind === 'ONCE' && (
+        <Group label="When">
+          {[today, tomorrow, later].map(
+            (d) =>
+              d != null && (
                 <Chip
-                  key={name}
-                  label={name}
-                  selected={on}
-                  onPress={() => setDays(on ? days.filter((d) => d !== i + 1) : [...days, i + 1])}
+                  key={d}
+                  label={d === today ? 'Today' : d === tomorrow ? 'Tomorrow' : new Date(d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  selected={d === day}
+                  onPress={() => {
+                    setDay(d);
+                    setPast(false);
+                  }}
                 />
-              );
-            })}
-          </View>
-        )}
-        {kind === 'ONCE' && (
-          <View style={styles.chips}>
-            <Chip label="Today" selected={!tomorrow} onPress={() => setTomorrow(false)} />
-            <Chip label="Tomorrow" selected={tomorrow} onPress={() => setTomorrow(true)} />
-          </View>
-        )}
-        {kind === 'INTERVAL' ? (
-          <>
-            <View style={styles.chips}>
-              {[60, 120, 180].map((m) => (
-                <Chip key={m} label={m === 60 ? 'Every hour' : `Every ${m / 60} hours`} selected={m === every} onPress={() => setEvery(m)} />
-              ))}
-            </View>
-            <TimeStepper label="From" value={from} step={30} onChange={setFrom} />
-            <TimeStepper label="Until" value={to} step={30} onChange={setTo} />
-            <Text variant="caption" color="muted">
-              I keep quiet from 10 pm to 7 am.
-            </Text>
-          </>
-        ) : (
-          <>
-            <View style={styles.chips}>
-              {COMMON.map((t) => (
-                <Chip key={t} label={clock(t)} selected={t === time} onPress={() => setTime(t)} />
-              ))}
-            </View>
-            <TimeStepper label="Time" value={time} onChange={setTime} />
-          </>
-        )}
-
-        {!!draft.goalId && (
-          <View style={styles.line}>
-            <Text style={{ flex: 1 }}>Skip it when I’ve already met the goal</Text>
-            <Switch
-              accessibilityLabel="Skip it when I've already met the goal"
-              value={skip}
-              onValueChange={setSkip}
-              trackColor={{ true: colors.maroon, false: colors.line }}
-              thumbColor={colors.white}
+              ),
+          )}
+        </Group>
+      )}
+      {kind === 'INTERVAL' ? (
+        <Group label="How often">
+          {[60, 120, 180].map((m) => (
+            <Chip key={m} label={m === 60 ? 'Every hour' : `Every ${m / 60} hours`} selected={m === every} onPress={() => setEvery(m)} />
+          ))}
+        </Group>
+      ) : (
+        <Group label="Presets">
+          {COMMON.map((t) => (
+            <Chip
+              key={t}
+              label={short(t)}
+              selected={t === time}
+              onPress={() => {
+                setTime(t);
+                setPast(false);
+              }}
             />
-          </View>
-        )}
-      </ScrollView>
+          ))}
+        </Group>
+      )}
+      {kind === 'INTERVAL' && (
+        <Text variant="small" color="muted">
+          Nothing is sent between 10 pm and 7 am.
+        </Text>
+      )}
+      {!!draft.goalId && (
+        <View style={styles.line}>
+          <Text variant="bodyStrong" style={{ flex: 1 }}>
+            Skip when the goal is met
+          </Text>
+          <Toggle label="Skip when the goal is met" value={skip} onChange={setSkip} />
+        </View>
+      )}
+      {past && (
+        <Text variant="small" color="danger" accessibilityLiveRegion="polite">
+          That time has passed. Choose a later one, or tomorrow.
+        </Text>
+      )}
       <Button
         title={draft.id ? 'Save changes' : 'Set reminder'}
         fullWidth
         disabled={!title.trim() || (kind === 'WEEKLY' && !days.length) || !!busy}
         loading={busy === 'save'}
-        onPress={() => run('save')}
+        onPress={() => void run('save')}
       />
       {draft.id && (
-        <Button title="Delete reminder" variant="ghost" fullWidth disabled={!!busy} loading={busy === 'delete'} onPress={() => run('delete')} />
+        <Button title="Delete reminder" variant="danger" fullWidth disabled={!!busy} loading={busy === 'delete'} onPress={() => void run('delete')} />
       )}
     </>
   );
 }
 
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 10 }}>
+      <Text variant="label">{label}</Text>
+      <Chips>{children}</Chips>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  time: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 12,
+    padding: 15,
+    borderRadius: radii.xl,
+    backgroundColor: colors.cream,
+  },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

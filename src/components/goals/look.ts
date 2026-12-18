@@ -1,13 +1,11 @@
-import { Apple, Carrot, Citrus, Droplet, Dumbbell, Flame, GlassWater, Sun, Target, type LucideIcon } from 'lucide-react-native';
+import { Apple, Carrot, Citrus, Droplet, Droplets, Egg, Flame, Sun, Target, type LucideIcon } from 'lucide-react-native';
 
-import type { ProgressStatus } from '@/lib/goal-progress';
 import type { Goal } from '@/lib/goals';
-import type { ColorName } from '@/theme/tokens';
 
 const ICONS: Record<string, LucideIcon> = {
-  protein: Dumbbell,
+  protein: Egg,
   calories: Flame,
-  water: GlassWater,
+  water: Droplets,
   fruit: Apple,
   veggies: Carrot,
   vitamin_c: Citrus,
@@ -15,5 +13,3 @@ const ICONS: Record<string, LucideIcon> = {
   iron: Droplet,
 };
 export const goalIcon = (templateId: Goal['templateId']): LucideIcon => ICONS[templateId ?? ''] ?? Target;
-
-export const STATUS_COLOR: Record<ProgressStatus, ColorName> = { ACHIEVED: 'ok', ON_TRACK: 'orange', BEHIND: 'orange', OVER: 'warn' };

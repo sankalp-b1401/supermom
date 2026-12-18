@@ -173,7 +173,7 @@ export function loadGoals() {
 }
 
 /** The time now, refreshed each minute and when the app comes back, so progress follows the clock and midnight. */
-function useNow() {
+export function useNow() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const tick = () => setNow(new Date());
@@ -199,7 +199,13 @@ const ruleOf = (g: Goal): GoalRule => ({
   startDate: g.startDate,
 });
 
-export type GoalWithProgress = { goal: Goal; progress: GoalProgress; values: DayValues };
+export type GoalWithProgress = {
+  goal: Goal;
+  progress: GoalProgress;
+  values: DayValues;
+  /** When a habit was last counted. */
+  lastAt?: string;
+};
 
 /** Goals with live progress. Days whose meals are loaded on this phone win over the backend's daily totals. */
 export function useGoals() {
@@ -213,12 +219,16 @@ export function useGoals() {
     for (const [date, day] of Object.entries(days)) if (day.status === 'ready') daily[date] = dayNutrients(day.logs);
     return s.goals.map((goal) => {
       const values: DayValues = {};
+      let lastAt: string | undefined;
       if (goal.kind === 'HABIT') {
-        for (const c of s.checkIns[goal.id] ?? []) values[c.date] = (values[c.date] ?? 0) + c.amount;
+        for (const c of s.checkIns[goal.id] ?? []) {
+          values[c.date] = (values[c.date] ?? 0) + c.amount;
+          if (c.at && (!lastAt || c.at > lastAt)) lastAt = c.at;
+        }
       } else {
         for (const [date, n] of Object.entries(daily)) if (n) values[date] = n[goal.nutrientKey ?? ''] ?? 0;
       }
-      return { goal, values, progress: evaluateGoal(ruleOf(goal), values, today, minutes) };
+      return { goal, values, lastAt, progress: evaluateGoal(ruleOf(goal), values, today, minutes) };
     });
   }, [s.goals, s.checkIns, s.daily, days, now]);
   return { items, status: s.status, error: s.error };

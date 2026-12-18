@@ -59,6 +59,21 @@ export function scheduleText(s: ScheduleSpec) {
   return `Every day at ${times}`;
 }
 
+/** The same in two parts, for a list: "6:00 pm" and "Every day"; "Every 2 hours" and "9:00 am to 9:00 pm". */
+export function reminderTime(s: ScheduleSpec): { time: string; days: string | null } {
+  if (s.type === 'ONCE') {
+    const d = s.at ? new Date(s.at) : null;
+    return { time: d ? clock(toTime(d.getHours() * 60 + d.getMinutes())) : 'Once', days: null };
+  }
+  const text = scheduleText(s);
+  const [a, b] = s.type === 'INTERVAL' ? text.split(/, (.*)/) : text.split(/ at (.*)/);
+  return s.type === 'INTERVAL' ? { time: a, days: b ?? null } : { time: b ?? text, days: a };
+}
+
+/** A one-time reminder that has gone off (or whose time passed while it was off). */
+export const isOver = (r: Pick<Reminder, 'schedule'>, now = Date.now()) =>
+  r.schedule.type === 'ONCE' && (!r.schedule.at || Date.parse(r.schedule.at) <= now);
+
 /** What Supermom offers when a goal is created. Accepted with one tap, or changed first. */
 export function suggestedReminder(goal: { id: string; title: string; templateId?: string | null }): ReminderDraft {
   const daily = (title: string, time: string, ask?: string): ReminderDraft => ({
