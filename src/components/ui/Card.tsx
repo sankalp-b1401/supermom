@@ -1,29 +1,19 @@
 import { Pressable, StyleSheet, View, type ViewProps } from 'react-native';
 
-import { colors, radii, shadow, spacing } from '@/theme/tokens';
+import { colors, radii } from '@/theme/tokens';
 
 export type CardProps = ViewProps & {
-  tone?: 'white' | 'cream';
+  tone?: 'white' | 'cream' | 'cream2';
   onPress?: () => void;
   padded?: boolean;
-  /** No drop shadow (Home uses flat cards). */
-  flat?: boolean;
 };
 
-export function Card({ tone = 'white', onPress, padded = true, flat, style, children, ...rest }: CardProps) {
-  const base = [
-    styles.card,
-    !flat && styles.raised,
-    tone === 'cream' ? styles.cream : styles.white,
-    padded && styles.padded,
-    style,
-  ];
+/** A flat rounded panel. Lists use separators instead. */
+export function Card({ tone = 'white', onPress, padded = true, style, children, ...rest }: CardProps) {
+  const base = [styles.card, styles[tone], padded && styles.padded, style];
   if (onPress) {
     return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={onPress}
-        style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
+      <Pressable {...rest} accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>
         {children}
       </Pressable>
     );
@@ -36,9 +26,9 @@ export function Card({ tone = 'white', onPress, padded = true, flat, style, chil
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radii.lg, borderWidth: 1 },
-  raised: { ...shadow.card },
+  card: { borderRadius: radii.xl, borderWidth: 1 },
   white: { backgroundColor: colors.white, borderColor: colors.line },
-  cream: { backgroundColor: colors.cream, borderColor: '#F1D5BF' },
-  padded: { padding: spacing.lg },
+  cream: { backgroundColor: colors.cream, borderColor: colors.cream },
+  cream2: { backgroundColor: colors.cream2, borderColor: colors.line },
+  padded: { padding: 16 },
 });

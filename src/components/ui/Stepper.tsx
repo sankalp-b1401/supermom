@@ -12,34 +12,49 @@ export function Stepper({
   onMinus,
   onPlus,
   minusDisabled,
+  plusDisabled,
+  big,
 }: {
   value: string;
   label: string;
   onMinus: () => void;
   onPlus: () => void;
   minusDisabled?: boolean;
+  plusDisabled?: boolean;
+  /** Serif value, for a time. */
+  big?: boolean;
 }) {
   return (
-    <View style={styles.wrap} accessibilityLabel={`${label}: ${value}`}>
+    <View style={styles.wrap}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Less ${label}`}
-        hitSlop={8}
+        accessibilityState={{ disabled: !!minusDisabled }}
+        hitSlop={{ top: 3, bottom: 3, left: 6 }}
         disabled={minusDisabled}
         onPress={onMinus}
-        style={({ pressed }) => [styles.btn, pressed && { backgroundColor: colors.cream2 }]}>
-        <Minus size={16} strokeWidth={2} color={minusDisabled ? colors.line : colors.maroon} />
+        style={({ pressed }) => [styles.btn, (pressed || minusDisabled) && styles.dim]}>
+        <Minus size={17} strokeWidth={1.75} color={colors.maroon} />
       </Pressable>
-      <Text variant="small" align="center" style={styles.value} numberOfLines={1}>
+      <Text
+        variant={big ? 'dish' : 'label'}
+        color={big ? 'burgundy' : 'ink'}
+        align="center"
+        style={styles.value}
+        numberOfLines={1}
+        accessibilityLabel={`${label}: ${value}`}
+        accessibilityLiveRegion="polite">
         {value}
       </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`More ${label}`}
-        hitSlop={8}
+        accessibilityState={{ disabled: !!plusDisabled }}
+        hitSlop={{ top: 3, bottom: 3, right: 6 }}
+        disabled={plusDisabled}
         onPress={onPlus}
-        style={({ pressed }) => [styles.btn, pressed && { backgroundColor: colors.cream2 }]}>
-        <Plus size={16} strokeWidth={2} color={colors.maroon} />
+        style={({ pressed }) => [styles.btn, (pressed || plusDisabled) && styles.dim]}>
+        <Plus size={17} strokeWidth={1.75} color={colors.maroon} />
       </Pressable>
     </View>
   );
@@ -49,13 +64,13 @@ const styles = StyleSheet.create({
   wrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 36,
+    minHeight: 44,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.white,
-    overflow: 'hidden',
   },
-  btn: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  value: { minWidth: 30, fontWeight: '700' },
+  btn: { width: 39, height: 42, alignItems: 'center', justifyContent: 'center' },
+  dim: { opacity: 0.35 },
+  value: { minWidth: 20 },
 });

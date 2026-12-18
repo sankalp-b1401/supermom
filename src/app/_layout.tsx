@@ -1,24 +1,34 @@
+import { useFonts } from 'expo-font';
 import { DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import { ShareIntentProvider, useShareIntentContext } from 'expo-share-intent';
 import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect, useSyncExternalStore } from 'react';
-import { StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { NetworkBanner } from '@/components/NetworkBanner';
-import { Button, EmptyState, ToastProvider } from '@/components/ui';
+import { NetworkFrame } from '@/components/NetworkBanner';
+import { Page } from '@/components/Page';
+import { Apron, Link, Recovery, ToastProvider } from '@/components/ui';
 import { configureAmplify } from '@/lib/amplify';
 import { useNotifications } from '@/lib/notifications';
 import { onPendingShare, pendingShare, setPendingShare } from '@/lib/pending-share';
 import { SessionProvider, useSession } from '@/providers/SessionProvider';
-import { colors, spacing } from '@/theme/tokens';
+import { colors } from '@/theme/tokens';
 
 SplashScreen.preventAutoHideAsync();
 const { hasBackend } = configureAmplify();
 if (__DEV__ && !hasBackend) console.warn('[amplify] No backend in amplify_outputs.json yet: run `npx ampx sandbox`.');
+
+/** One file per weight; the names are the `fonts` in theme/tokens. */
+const FONTS = {
+  'DMSans-400': require('@/assets/fonts/DMSans-400.ttf'),
+  'DMSans-600': require('@/assets/fonts/DMSans-600.ttf'),
+  'DMSans-670': require('@/assets/fonts/DMSans-670.ttf'),
+  'DMSans-760': require('@/assets/fonts/DMSans-760.ttf'),
+  'Fraunces-580': require('@/assets/fonts/Fraunces-580.ttf'),
+  'Fraunces-430': require('@/assets/fonts/Fraunces-430.ttf'),
+};
 
 const navTheme = {
   ...DefaultTheme,
@@ -32,13 +42,6 @@ const navTheme = {
     notification: colors.heart,
   },
 };
-
-const pushedHeader = {
-  headerShown: true,
-  headerTintColor: colors.maroon,
-  headerStyle: { backgroundColor: colors.background },
-  headerShadowVisible: false,
-} as const;
 
 /** Chooses which part of the app the user may see: sign-in, onboarding, or the main tabs. */
 function RootNavigator() {
@@ -69,14 +72,16 @@ function RootNavigator() {
   // Signed in, but the profile could not be loaded (offline or a server error).
   if (status === 'signedIn' && !profile) {
     return (
-      <View style={styles.center}>
-        <EmptyState
-          title="Couldn't load your profile"
-          message={profileError ?? 'Check your connection and try again.'}
-        />
-        <Button title="Try again" icon="refresh" onPress={refresh} style={{ alignSelf: 'center' }} />
-        <Button title="Sign out" variant="ghost" onPress={signOut} style={{ alignSelf: 'center' }} />
-      </View>
+      <Page contentStyle={{ justifyContent: 'center', alignItems: 'center', gap: 28 }}>
+        <Apron width={54} />
+        <Recovery
+          art="envelope"
+          title="Profile unavailable"
+          message={profileError ?? 'Check your connection, then reload your account.'}
+          onRetry={refresh}>
+          <Link title="Sign out" onPress={signOut} />
+        </Recovery>
+      </Page>
     );
   }
 
@@ -91,43 +96,42 @@ function RootNavigator() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !needsOnboarding}>
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="settings" options={{ ...pushedHeader, title: 'Profile & settings' }} />
-        <Stack.Screen name="kit" options={{ ...pushedHeader, title: 'UI kit' }} />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="preferences" />
+        <Stack.Screen name="kit" />
         <Stack.Screen name="recipe/[id]" />
-        <Stack.Screen name="recipe/edit" options={{ ...pushedHeader, title: 'New recipe' }} />
-        <Stack.Screen name="recipe/import" options={{ ...pushedHeader, title: 'Import a recipe' }} />
-        <Stack.Screen name="goal/[id]" options={{ ...pushedHeader, title: 'Goal' }} />
-        <Stack.Screen name="goal/edit" options={{ ...pushedHeader, title: 'New goal' }} />
-        <Stack.Screen name="r/[code]" options={{ ...pushedHeader, title: 'Shared recipe' }} />
-        <Stack.Screen name="reminders" options={{ ...pushedHeader, title: 'Reminders' }} />
-        <Stack.Screen name="chat/[id]" options={{ ...pushedHeader, title: 'Supermom' }} />
+        <Stack.Screen name="recipe/edit" />
+        <Stack.Screen name="recipe/import" />
+        <Stack.Screen name="goal/[id]" />
+        <Stack.Screen name="goal/edit" />
+        <Stack.Screen name="r/[code]" />
+        <Stack.Screen name="reminders" />
+        <Stack.Screen name="chat/[id]" />
       </Stack.Protected>
     </Stack>
   );
 }
 
 export default function RootLayout() {
+  const [loaded, failed] = useFonts(FONTS);
+  if (!loaded && !failed) return null; // splash stays up; if they can't load, the phone's own font stands in
   return (
     <ShareIntentProvider>
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <ThemeProvider value={navTheme}>
-          <ErrorBoundary>
-            <ToastProvider>
-              <SessionProvider>
-                <StatusBar style="dark" />
-                <RootNavigator />
-                <NetworkBanner />
-              </SessionProvider>
-            </ToastProvider>
-          </ErrorBoundary>
-        </ThemeProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider>
+          <ThemeProvider value={navTheme}>
+            <ErrorBoundary>
+              <ToastProvider>
+                <SessionProvider>
+                  <NetworkFrame>
+                    <RootNavigator />
+                  </NetworkFrame>
+                </SessionProvider>
+              </ToastProvider>
+            </ErrorBoundary>
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     </ShareIntentProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', gap: spacing.sm, backgroundColor: colors.background },
-});

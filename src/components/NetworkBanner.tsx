@@ -1,13 +1,15 @@
 import NetInfo from '@react-native-community/netinfo';
-import { useEffect, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { WifiOff } from 'lucide-react-native';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Icon, Text } from '@/components/ui';
-import { colors, spacing } from '@/theme/tokens';
+import { Text } from '@/components/ui';
+import { colors, ICON_STROKE } from '@/theme/tokens';
 
-/** Thin banner at the top while the phone is offline. */
-export function NetworkBanner() {
+/** While the phone is offline, a bar at the top says so and the app moves down under it: nothing is covered. */
+export function NetworkFrame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const [offline, setOffline] = useState(false);
 
@@ -20,29 +22,32 @@ export function NetworkBanner() {
     [],
   );
 
-  if (!offline) return null;
   return (
-    <View accessibilityRole="alert" style={[styles.banner, { paddingTop: insets.top + spacing.xs }]}>
-      <Icon name="wifi_off" size={16} color="white" />
-      <Text variant="small" color="white" style={{ fontWeight: '600' }}>
-        {"You're offline. Changes will sync when you're back."}
-      </Text>
+    <View style={{ flex: 1 }}>
+      <StatusBar style={offline ? 'light' : 'dark'} />
+      {offline && (
+        <View accessibilityRole="alert" style={[styles.banner, { paddingTop: insets.top + 10 }]}>
+          <WifiOff size={17} strokeWidth={ICON_STROKE} color={colors.white} />
+          <Text variant="small" color="white" style={{ flexShrink: 1 }}>
+            Offline · Reconnect to load and save changes
+          </Text>
+        </View>
+      )}
+      <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
+        <View style={{ flex: 1 }}>{children}</View>
+      </SafeAreaInsetsContext.Provider>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   banner: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    zIndex: 900,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
+    gap: 8,
     backgroundColor: colors.maroonInk,
-    paddingBottom: spacing.xs,
+    paddingBottom: 10,
+    paddingHorizontal: 12,
   },
 });

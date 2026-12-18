@@ -1,9 +1,9 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 
-import { Mascot } from '@/components/Mascot';
-import { Button, Text } from '@/components/ui';
-import { colors, spacing } from '@/theme/tokens';
+import { Page } from '@/components/Page';
+import { Apron, Recovery, Text } from '@/components/ui';
+import { colors } from '@/theme/tokens';
 
 type State = { error: Error | null };
 
@@ -22,36 +22,32 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
-    return (
-      <View style={styles.wrap}>
-        <Mascot size={110} />
-        <Text variant="title" color="maroonInk" align="center">
-          Oops, something boiled over
-        </Text>
-        <Text color="muted" align="center">
-          That screen hit a problem. Try again, and if it keeps happening, restart the app.
-        </Text>
-        {__DEV__ && (
-          <ScrollView style={styles.devBox}>
-            <Text variant="caption" color="warn">
-              {String(this.state.error?.message ?? this.state.error)}
-            </Text>
-          </ScrollView>
-        )}
-        <Button title="Try again" icon="refresh" onPress={() => this.setState({ error: null })} style={{ alignSelf: 'center' }} />
-      </View>
-    );
+    return <TroublePage error={this.state.error} onRetry={() => this.setState({ error: null })} />;
   }
 }
 
+function TroublePage({ error, onRetry }: { error: Error; onRetry: () => void }) {
+  return (
+    <Page contentStyle={styles.page}>
+      <Apron width={54} />
+      <Recovery
+        art="handi"
+        title="Something boiled over"
+        message="That screen hit a problem. Try again, and if it keeps happening, restart the app."
+        onRetry={onRetry}
+      />
+      {__DEV__ && (
+        <ScrollView style={styles.devBox}>
+          <Text variant="caption" color="warn">
+            {String(error.message ?? error)}
+          </Text>
+        </ScrollView>
+      )}
+    </Page>
+  );
+}
+
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.md,
-    padding: spacing.xl,
-    backgroundColor: colors.background,
-  },
-  devBox: { maxHeight: 120, alignSelf: 'stretch', backgroundColor: colors.cream2, borderRadius: 8, padding: spacing.sm },
+  page: { justifyContent: 'center', alignItems: 'center' },
+  devBox: { maxHeight: 120, alignSelf: 'stretch', backgroundColor: colors.cream2, borderRadius: 8, padding: 8, flexGrow: 0 },
 });

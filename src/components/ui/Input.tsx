@@ -1,46 +1,56 @@
-import { useState } from 'react';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { useState, type ReactNode, type Ref } from 'react';
+import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
-import { colors, radii, spacing, type } from '@/theme/tokens';
+import { colors, ICON_STROKE, radii, type } from '@/theme/tokens';
 
-import { Text } from './Text';
+import { Text, textStyle } from './Text';
 
 export type InputProps = TextInputProps & {
   label?: string;
   error?: string;
   hint?: string;
+  icon?: LucideIcon;
+  /** Something at the end of the field (a clear or mic button). */
+  right?: ReactNode;
+  ref?: Ref<TextInputInstance>;
 };
 
-export function Input({ label, error, hint, style, onFocus, onBlur, ...rest }: InputProps) {
+export function Input({ label, error, hint, icon: Icon, right, style, onFocus, onBlur, ...rest }: InputProps) {
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: spacing.xs }}>
+    <View>
       {label && (
-        <Text variant="small" color="muted" style={{ fontWeight: '600' }}>
+        <Text variant="label" style={styles.label}>
           {label}
         </Text>
       )}
-      <TextInput
-        placeholderTextColor={colors.muted}
-        selectionColor={colors.maroon}
-        {...rest}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
+      <View
         style={[
-          styles.input,
+          styles.field,
           rest.multiline && styles.multi,
-          { borderColor: error ? colors.warn : focused ? colors.maroon : colors.line },
-          style,
-        ]}
-      />
+          { borderColor: error ? colors.danger : focused ? colors.maroon : colors.border },
+        ]}>
+        {Icon && <Icon size={19} strokeWidth={ICON_STROKE} color={colors.muted} />}
+        <TextInput
+          accessibilityLabel={label}
+          placeholderTextColor={colors.muted}
+          selectionColor={colors.maroon}
+          {...rest}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
+          style={textStyle(styles.input, rest.multiline && styles.multiInput, style)}
+        />
+        {right}
+      </View>
       {(error || hint) && (
-        <Text variant="caption" color={error ? 'warn' : 'muted'}>
+        <Text variant="small" color={error ? 'danger' : 'muted'} style={styles.hint} accessibilityLiveRegion={error ? 'polite' : undefined}>
           {error ?? hint}
         </Text>
       )}
@@ -49,15 +59,29 @@ export function Input({ label, error, hint, style, onFocus, onBlur, ...rest }: I
 }
 
 const styles = StyleSheet.create({
-  input: {
-    ...type.body,
-    color: colors.ink,
-    backgroundColor: colors.cream2,
-    borderWidth: 1.5,
+  label: { marginBottom: 6 },
+  field: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.white,
+    borderWidth: 1,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    minHeight: 48,
+    paddingHorizontal: 14,
+    minHeight: 52,
   },
-  multi: { minHeight: 96, textAlignVertical: 'top' },
+  multi: { alignItems: 'flex-start' },
+  input: {
+    fontFamily: type.body.fontFamily,
+    fontSize: type.body.fontSize,
+    letterSpacing: type.body.letterSpacing,
+    flex: 1,
+    minWidth: 0,
+    color: colors.ink,
+    paddingHorizontal: 0,
+    paddingVertical: 12,
+    ...({ outlineStyle: 'none' } as object),
+  },
+  multiInput: { minHeight: 86, textAlignVertical: 'top', lineHeight: 21 },
+  hint: { marginTop: 6 },
 });

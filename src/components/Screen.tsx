@@ -1,74 +1,81 @@
-import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
-import { useContext, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState, type ReactNode } from 'react';
+import { ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTabBarInset } from '@/components/TabBar';
-import { Text } from '@/components/ui';
+import { Text, useKeyboardInset, useToastAbove } from '@/components/ui';
 import { colors, spacing } from '@/theme/tokens';
 
-/** Standard tab screen: safe area, title row and scrolling content. */
-export function Screen({
-  title,
-  subtitle,
-  right,
-  children,
-  scroll = true,
-  compactTitle = false,
-}: {
-  title: string;
-  /** Smaller title, for screens whose content should lead (Home). */
-  compactTitle?: boolean;
-  subtitle?: string;
-  right?: ReactNode;
-  children: ReactNode;
-  /** true: scrolls. false: fixed, padded. 'bare': children fill the space and manage their own scrolling
-   *  and padding (lists that load more as you scroll); use `useTabBarInset()` for the bottom padding. */
-  scroll?: boolean | 'bare';
-}) {
-  // Tab screens run behind the floating tab bar, so leave room for its body (not the Ask button's rise).
-  const inTabs = useContext(BottomTabBarHeightContext) !== undefined;
-  const tabInset = useTabBarInset();
-  const bottom = { paddingBottom: (inTabs ? tabInset : 0) + spacing.xl };
-  const header = (
-    <View style={styles.header}>
-      <View style={{ flex: 1 }}>
-        {subtitle && (
-          <Text variant="small" color="muted">
-            {subtitle}
-          </Text>
-        )}
-        <Text variant="title" color="maroonInk" style={compactTitle && styles.compact}>
+/** Title row of a tab: an optional line above it, the title, and its action. */
+export function TabTitle({ eyebrow, title, right }: { eyebrow?: string; title: string; right?: ReactNode }) {
+  return (
+    <View style={styles.title}>
+      <View style={{ flex: 1, gap: 6 }}>
+        {!!eyebrow && <Text variant="eyebrow">{eyebrow}</Text>}
+        <Text variant="title" accessibilityRole="header">
           {title}
         </Text>
       </View>
       {right}
     </View>
   );
+}
+
+/**
+ * A tab's page. Content runs behind the tab bar and clears it at the end. `dock` sits on top of the tab bar (the Ask
+ * bar, quick meal entry) and moves up with the keyboard.
+ */
+export function Screen({
+  children,
+  dock,
+  scroll = true,
+  refreshControl,
+}: {
+  children: ReactNode;
+  dock?: ReactNode;
+  /** false: children fill the space and scroll themselves; use `useTabBarInset()` for the space at the end. */
+  scroll?: boolean;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
+}) {
+  const insets = useSafeAreaInsets();
+  const tabInset = useTabBarInset();
+  const [root, keyboard] = useKeyboardInset();
+  const [dockHeight, setDockHeight] = useState(0);
+  useToastAbove(tabInset + (dock ? dockHeight : 0));
   return (
-    <SafeAreaView edges={['top']} style={styles.safe}>
-      {header}
-      {scroll === 'bare' ? (
-        <View style={{ flex: 1 }}>{children}</View>
-      ) : scroll ? (
-        <ScrollView contentContainerStyle={[styles.content, bottom]}>{children}</ScrollView>
+    <View ref={root} style={[styles.page, { paddingTop: insets.top }]}>
+      {scroll ? (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: tabInset + (dock ? dockHeight : 0) + 18 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          refreshControl={refreshControl}>
+          {children}
+        </ScrollView>
       ) : (
-        <View style={[styles.content, bottom, { flex: 1 }]}>{children}</View>
+        <View style={{ flex: 1 }}>{children}</View>
       )}
-    </SafeAreaView>
+      {dock && (
+        <View
+          pointerEvents="box-none"
+          onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}
+          style={[styles.dock, { bottom: keyboard || tabInset }]}>
+          <View pointerEvents="none" style={[styles.dockFill, { top: Math.max(0, dockHeight - DOCK_GAP - BAR_HALF) }]} />
+          {dock}
+        </View>
+      )}
+    </View>
   );
 }
 
+const DOCK_GAP = 12; // between the bar and the tab bar
+const BAR_HALF = 30;
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.md,
-    gap: spacing.md,
-  },
-  compact: { fontSize: 18, lineHeight: 24 },
-  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl, gap: spacing.md },
+  page: { flex: 1, backgroundColor: colors.background },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  content: { paddingHorizontal: spacing.gutter, paddingTop: 24, gap: 18 },
+  dock: { position: 'absolute', left: 0, right: 0, paddingHorizontal: spacing.gutter, paddingBottom: DOCK_GAP },
+  // Solid from the middle of the bar, so the page shows right up to its top edge, down behind the tab bar's rounded corners.
+  dockFill: { position: 'absolute', left: 0, right: 0, bottom: -26, backgroundColor: colors.background },
 });

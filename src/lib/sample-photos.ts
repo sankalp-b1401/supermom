@@ -1,13 +1,23 @@
 /**
  * Photos bundled for the development sample recipes (credits: assets/images/samples/CREDITS.md, not shown in the app).
- * A sample recipe stores `imageKey: "sample:<slug>"`; real recipes will use Storage keys once photo upload lands.
+ * A sample recipe stores `imageKey: "sample:<slug>"`; real recipes use Storage keys. A `plate` is a cut-out of the whole
+ * plate (transparent corners), drawn as it is; the others are cropped to a circle. They belong to these sample records
+ * only: a recipe without a photo never borrows another dish's picture.
  */
-const PHOTOS: Record<string, { source: number }> = {
-  'rajma-chawal': { source: require('../../assets/images/samples/rajma-chawal.jpg') },
-  'kanda-poha': { source: require('../../assets/images/samples/kanda-poha.jpg') },
+export const PLATES = {
+  rajma: require('../../assets/images/dishes/rajma-chawal.webp'),
+  poha: require('../../assets/images/dishes/kanda-poha.webp'),
+  paneer: require('../../assets/images/dishes/paneer-butter-masala.webp'),
+  halwa: require('../../assets/images/dishes/gajar-halwa.webp'),
+} as const;
+
+const PHOTOS: Record<string, { source: number; plate?: boolean }> = {
+  'rajma-chawal': { source: PLATES.rajma, plate: true },
+  'kanda-poha': { source: PLATES.poha, plate: true },
+  'paneer-butter-masala': { source: PLATES.paneer, plate: true },
+  'gajar-halwa': { source: PLATES.halwa, plate: true },
   'adrak-chai': { source: require('../../assets/images/samples/adrak-chai.jpg') },
   'paneer-bhurji': { source: require('../../assets/images/samples/paneer-bhurji.jpg') },
-  'gajar-halwa': { source: require('../../assets/images/samples/gajar-halwa.jpg') },
 };
 
 export const SAMPLE_PREFIX = 'sample:';
