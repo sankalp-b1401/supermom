@@ -84,6 +84,11 @@ export async function claimHandle(handle: string, displayName: string | null, pr
 /** Deletes the user's data, then their Cognito account. Irreversible. */
 export async function deleteAccountAndData(profile: Profile | null) {
   if (profile?.handle) await db().models.Handle.delete({ handle: profile.handle }).catch(() => undefined);
+  // Reminders live in the cloud's scheduler and would otherwise keep firing.
+  const { removeRemindersOf } = await import('./reminders');
+  await removeRemindersOf().catch(() => undefined);
+  const { unregisterPhone } = await import('./notifications');
+  await unregisterPhone().catch(() => undefined);
   if (profile) await db().models.UserProfile.delete({ userId: profile.userId });
   await deleteUser();
 }

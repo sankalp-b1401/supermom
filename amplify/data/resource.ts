@@ -5,6 +5,7 @@ import { computeNutrition } from '../functions/compute-nutrition/resource';
 import { agent } from '../functions/agent/resource';
 import { importStep, startImport } from '../functions/importer/resource';
 import { dailyTotals, quickLog } from '../functions/meals/resource';
+import { reminderDispatch, reminderSync } from '../functions/reminders/resource';
 
 /**
  * Data schema v1: every core model of the plan (§7), so later features only add behaviour.
@@ -524,7 +525,48 @@ const schema = a
         index('ownerId').queryField('remindersByOwner'),
         index('goalId').queryField('remindersByGoal'),
       ])
-      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
+      .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub').to(['read'])]),
+
+    /**
+     * Every change to a reminder goes through reminderSync, which keeps its EventBridge schedules in step. (The model's
+     * own mutations are closed to the app; `deleteReminder` is one of them, hence `removeReminder`.)
+     */
+    saveReminder: a
+      .mutation()
+      .arguments({
+        id: a.id(), // omit to create
+        goalId: a.string(),
+        title: a.string().required(),
+        body: a.string(), // omit to say where the goal stands
+        schedule: a.ref('ScheduleSpec').required(),
+        timezone: a.string().required(),
+        smartSkip: a.boolean(),
+        enabled: a.boolean(),
+        deepLink: a.string(), // "/chat/new?q=…"
+      })
+      .returns(a.ref('Reminder'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(reminderSync)),
+    removeReminder: a
+      .mutation()
+      .arguments({ id: a.id().required() })
+      .returns(a.ref('Reminder'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(reminderSync)),
+    /** Sends the reminder once more in `minutes` (30). Returns when. */
+    snoozeReminder: a
+      .mutation()
+      .arguments({ id: a.id().required(), minutes: a.integer() })
+      .returns(a.datetime())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(reminderSync)),
+    /** This phone's push token now belongs to the caller. */
+    registerDevice: a
+      .mutation()
+      .arguments({ token: a.string().required(), platform: a.ref('Platform').required() })
+      .returns(a.boolean())
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(reminderSync)),
 
     Platform: a.enum(['ANDROID', 'IOS', 'WEB']),
     /** Expo push token per device. */
@@ -533,6 +575,7 @@ const schema = a
         token: a.id().required(),
         ownerId: a.string(),
         platform: a.ref('Platform').required(),
+        lastTicketId: a.string(), // the last push's Expo ticket: its receipt says if the app is still there
       })
       .identifier(['token'])
       .secondaryIndexes((index) => [index('ownerId').queryField('deviceTokensByOwner')])
@@ -606,6 +649,8 @@ const schema = a
     allow.resource(importStep),
     allow.resource(agent),
     allow.resource(dailyTotals),
+    allow.resource(reminderSync),
+    allow.resource(reminderDispatch),
   ]);
 
 export type Schema = ClientSchema<typeof schema>;

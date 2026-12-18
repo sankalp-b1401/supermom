@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { toast } from '@/components/ui';
 import { authErrorMessage } from '@/lib/auth-errors';
+import { unregisterPhone } from '@/lib/notifications';
 import { loadOrCreateProfile, type Profile } from '@/lib/profile';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -77,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const signOut = useCallback(async () => {
+    await unregisterPhone().catch(() => undefined); // needs the session, so before signing out
     try {
       await amplifySignOut();
     } catch (err) {

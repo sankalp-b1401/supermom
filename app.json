@@ -17,7 +17,13 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
     },
     "web": {
       "output": "single",
@@ -64,6 +70,14 @@
           "photosPermission": "Supermom reads the recipe photos you choose.",
           "cameraPermission": "Supermom photographs recipes you want to import."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#8A1C3B",
+          "defaultChannel": "reminders"
+        }
       ]
     ],
     "experiments": {
@@ -72,6 +86,33 @@
     },
     "ios": {
       "bundleIdentifier": "com.bearlabs.supermom"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [
+                {
+                  "targetName": "ShareExtension",
+                  "bundleIdentifier": "com.bearlabs.supermom.share-extension",
+                  "entitlements": {
+                    "com.apple.security.application-groups": [
+                      "group.com.bearlabs.supermom"
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "projectId": "340d8ec5-9593-4979-a520-c3a4cb9faf5f"
+      }
     }
   }
 }

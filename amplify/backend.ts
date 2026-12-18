@@ -3,6 +3,7 @@ import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { EventSourceMapping, FunctionUrlAuthType, InvokeMode, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { Duration, Stack } from 'aws-cdk-lib';
 import { CfnGuardrail } from 'aws-cdk-lib/aws-bedrock';
+import { CfnScheduleGroup } from 'aws-cdk-lib/aws-scheduler';
 import * as sfn from 'aws-cdk-lib/aws-stepfunctions';
 import * as tasks from 'aws-cdk-lib/aws-stepfunctions-tasks';
 import { Trigger } from 'aws-cdk-lib/triggers';
@@ -13,6 +14,7 @@ import { computeNutrition, seedFoods } from './functions/compute-nutrition/resou
 import { agent } from './functions/agent/resource';
 import { importStep, startImport } from './functions/importer/resource';
 import { dailyTotals, quickLog } from './functions/meals/resource';
+import { reminderDispatch, reminderSync } from './functions/reminders/resource';
 import { storage } from './storage/resource';
 
 const backend = defineBackend({
@@ -26,6 +28,8 @@ const backend = defineBackend({
   agent,
   quickLog,
   dailyTotals,
+  reminderSync,
+  reminderDispatch,
 });
 
 // DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
@@ -188,6 +192,36 @@ new EventSourceMapping(dataStack, 'MealLogToDailyTotals', {
   retryAttempts: 5, // then skipped: the day is recomputed in full on its next change
   bisectBatchOnError: true,
 });
+
+// ───────────── F8: reminders (EventBridge Scheduler) ─────────────
+// reminderSync keeps one schedule per cron expression in this group; each calls reminderDispatch when due, which
+// checks the goal and sends the push. The group goes with the stack, and its schedules with it.
+const syncFn = backend.reminderSync.resources.lambda;
+const dispatchFn = backend.reminderDispatch.resources.lambda;
+const reminderGroup = new CfnScheduleGroup(dataStack, 'ReminderGroup', {
+  name: `supermom-reminders-${dataStack.node.addr.slice(0, 10)}`, // unique per sandbox / branch
+});
+const schedulerRole = new Role(dataStack, 'ReminderSchedulerRole', {
+  assumedBy: new ServicePrincipal('scheduler.amazonaws.com', {
+    conditions: { StringEquals: { 'aws:SourceAccount': dataStack.account } },
+  }),
+});
+dispatchFn.grantInvoke(schedulerRole);
+const schedules = dataStack.formatArn({ service: 'scheduler', resource: 'schedule', resourceName: `${reminderGroup.name}/*` });
+for (const fn of [backend.reminderSync, backend.reminderDispatch]) {
+  fn.addEnvironment('GRAPHQL_URL', graphqlUrl);
+  fn.addEnvironment('SCHEDULE_GROUP', reminderGroup.name!);
+}
+backend.reminderSync.addEnvironment('DISPATCHER_ARN', dispatchFn.functionArn);
+backend.reminderSync.addEnvironment('SCHEDULER_ROLE_ARN', schedulerRole.roleArn);
+syncFn.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['scheduler:CreateSchedule', 'scheduler:UpdateSchedule', 'scheduler:DeleteSchedule'],
+    resources: [schedules],
+  }),
+);
+syncFn.addToRolePolicy(new PolicyStatement({ actions: ['iam:PassRole'], resources: [schedulerRole.roleArn] }));
+dispatchFn.addToRolePolicy(new PolicyStatement({ actions: ['scheduler:DeleteSchedule'], resources: [schedules] }));
 
 
 // P3-4: a Bedrock Guardrail screens every message and every reply. The agent calls ApplyGuardrail itself, which works

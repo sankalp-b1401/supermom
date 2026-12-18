@@ -11,6 +11,7 @@ import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { NetworkBanner } from '@/components/NetworkBanner';
 import { Button, EmptyState, ToastProvider } from '@/components/ui';
 import { configureAmplify } from '@/lib/amplify';
+import { useNotifications } from '@/lib/notifications';
 import { SessionProvider, useSession } from '@/providers/SessionProvider';
 import { colors, spacing } from '@/theme/tokens';
 
@@ -49,6 +50,7 @@ function RootNavigator() {
   // F3: something was shared to Supermom (a YouTube link, a web page, photos): open the import screen.
   const { hasShareIntent } = useShareIntentContext();
   const ready = status === 'signedIn' && !!profile && !needsOnboarding;
+  useNotifications(ready); // F8
   useEffect(() => {
     if (ready && hasShareIntent) router.push({ pathname: '/recipe/import', params: { shared: '1' } });
   }, [ready, hasShareIntent]);
@@ -87,6 +89,7 @@ function RootNavigator() {
         <Stack.Screen name="recipe/import" options={{ ...pushedHeader, title: 'Import a recipe' }} />
         <Stack.Screen name="goal/[id]" options={{ ...pushedHeader, title: 'Goal' }} />
         <Stack.Screen name="goal/edit" options={{ ...pushedHeader, title: 'New goal' }} />
+        <Stack.Screen name="reminders" options={{ ...pushedHeader, title: 'Reminders' }} />
         <Stack.Screen name="chat/[id]" options={{ ...pushedHeader, title: 'Supermom' }} />
       </Stack.Protected>
     </Stack>
