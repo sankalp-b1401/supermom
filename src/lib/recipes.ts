@@ -225,6 +225,14 @@ export async function deleteRecipe(id: string) {
   set({ items: state.items.filter((r) => r.id !== id) });
 }
 
+let opened: string[] = [];
+/** Remembers that a recipe was looked at, for "Recently opened" (until the app closes). */
+export function noteOpened(id: string) {
+  opened = [id, ...opened.filter((x) => x !== id)].slice(0, 4);
+}
+export const recentlyOpened = () =>
+  opened.flatMap((id) => state.items.filter((r) => r.id === id && r.status !== 'DRAFT'));
+
 export function toggleFavourite(r: Recipe) {
   return updateRecipe(r.id, { isFavorite: !r.isFavorite });
 }
@@ -407,7 +415,7 @@ export function formatMinutes(min: number | null | undefined) {
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return m ? `${h} h ${m} min` : `${h} h`;
+  return m ? `${h} hr ${m} min` : `${h} hr`;
 }
 
 export function scaleFacts(f: NutritionFacts | null | undefined, factor: number): NutritionFacts | null {
@@ -458,6 +466,10 @@ function mockCalories(title: string) {
   return 180 + (Math.abs(h) % 34) * 10; // 180–510 kcal
 }
 
+/** "1 hr · 410 kcal", under a dish's name. */
+export const dishFacts = (r: Recipe) =>
+  [formatMinutes(totalTime(r)), `${Math.round(caloriesPerServing(r))} kcal`].filter(Boolean).join(' · ');
+
 /** Calories in one serving (stand-in figure until nutrition is computed). */
 export function caloriesPerServing(r: Pick<Recipe, 'title' | 'nutrition'>) {
   return r.nutrition?.perServing?.calories ?? mockCalories(r.title);
@@ -469,7 +481,7 @@ export const SORTS: { key: SortKey; label: string }[] = [
   { key: 'quickest', label: 'Quickest first' },
   { key: 'calories', label: 'Lowest calories' },
   { key: 'cooked', label: 'Most cooked' },
-  { key: 'name', label: 'Name (A–Z)' },
+  { key: 'name', label: 'A–Z' },
 ];
 
 type Range = { id: string; label: string; min: number; max: number };
