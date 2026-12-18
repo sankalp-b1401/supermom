@@ -83,3 +83,9 @@ __pycache__/
 # local-only: assistant notes and machine-specific build helper
 CLAUDE.md
 scripts/dev-env.ps1
+
+# built apps, logs and AWS config
+*.apk
+*.aab
+*.log
+.aws/
