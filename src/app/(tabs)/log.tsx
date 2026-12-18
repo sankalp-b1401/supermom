@@ -1,14 +1,15 @@
-import { BookOpen, ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { BookOpen, Calendar, ChevronRight, Coffee, Loader, Moon, Plus, Sun, Sunrise, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import Svg, { Line } from 'react-native-svg';
 
+import { ComposerAction, ComposerBar } from '@/components/AskBox';
+import { EnergyPanel } from '@/components/meals/DayTotals';
+import { monthLabel, MonthSheet, WeekStrip } from '@/components/meals/Days';
 import { MealSheet } from '@/components/meals/MealSheet';
 import { RecipePicker } from '@/components/meals/RecipePicker';
-import { RingsCard } from '@/components/meals/RingsCard';
-import { Screen } from '@/components/Screen';
-import { ICON_STROKE } from '@/components/TabBar';
-import { Button, Card, Input, Skeleton, Text, toast } from '@/components/ui';
-import { addDays } from '@/lib/goal-progress';
+import { Screen, TabTitle } from '@/components/Screen';
+import { Art, Medal, Recovery, RoundButton, Skeleton, Text, textStyle, toast } from '@/components/ui';
 import { useGoals, useToday } from '@/lib/goals';
 import {
   amountLabel,
@@ -24,26 +25,34 @@ import {
   useMealDay,
   type MealDraft,
   type MealLog,
+  type MealType,
 } from '@/lib/meals';
-import { colors, spacing } from '@/theme/tokens';
+import { colors, ICON_STROKE, radii, type } from '@/theme/tokens';
 
-/** F6 Log: type what you ate or pick a recipe, and see the day's meals with its rings. */
-export default function LogScreen() {
+const STAMP: Record<MealType, LucideIcon> = { BREAKFAST: Sunrise, LUNCH: Sun, SNACK: Coffee, DINNER: Moon };
+const ORDER = (l: MealLog) => MEAL_TYPES.indexOf(l.mealType ?? 'SNACK');
+
+/** F6 Meals: the day's energy and diary, with quick entry at the bottom: type what you ate, or pick a recipe. */
+export default function MealsScreen() {
   const today = useToday();
-  const [back, setBack] = useState(0); // days before today, so midnight moves "Today" along
-  const date = addDays(today, -back);
+  const [chosen, setChosen] = useState<string | null>(null); // null is today, so midnight moves it along
+  const date = chosen ?? today;
+  const pick = (day: string) => setChosen(day === today ? null : day);
   const day = useMealDay(date);
   const { items: goals } = useGoals();
   const [text, setText] = useState('');
   const [reading, setReading] = useState(false);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<Pick<MealDraft, 'date' | 'mealType'> | null>(null);
+  const [calendar, setCalendar] = useState(false);
   const [draft, setDraft] = useState<MealDraft | null>(null);
 
-  const logs = day?.logs ?? [];
+  const past = date !== today;
+  const logs = [...(day?.logs ?? [])].sort((a, b) => ORDER(a) - ORDER(b) || (a.eatenAt ?? '').localeCompare(b.eatenAt ?? ''));
   // A day gone by has no "meal of the moment": start from the first one not logged yet.
-  const suggested = back ? (MEAL_TYPES.find((m) => !logs.some((l) => l.mealType === m)) ?? 'SNACK') : mealTypeNow();
+  const suggested = past ? (MEAL_TYPES.find((m) => !logs.some((l) => l.mealType === m)) ?? 'SNACK') : mealTypeNow();
 
   async function read() {
+    if (!text.trim() || reading) return;
     setReading(true);
     try {
       const { items, mealType } = await parseQuickLog(text.trim());
@@ -65,125 +74,169 @@ export default function LogScreen() {
     });
 
   return (
-    <Screen title="Meals">
-      <View style={styles.days}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous day" hitSlop={10} onPress={() => setBack((b) => b + 1)}>
-          <ChevronLeft size={22} strokeWidth={ICON_STROKE} color={colors.maroon} />
-        </Pressable>
-        <Text variant="bodyStrong">{dayLabel(date)}</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Next day"
-          hitSlop={10}
-          disabled={!back}
-          onPress={() => setBack((b) => b - 1)}>
-          <ChevronRight size={22} strokeWidth={ICON_STROKE} color={back ? colors.maroon : colors.line} />
-        </Pressable>
-      </View>
-
-      <Card flat style={{ gap: spacing.sm }}>
-        <Input
-          label="What did you eat?"
-          value={text}
-          onChangeText={setText}
-          placeholder="2 rotis, dal, 1 katori dahi"
-          maxLength={500}
-          returnKeyType="done"
-          onSubmitEditing={() => text.trim() && !reading && read()}
-        />
-        <View style={styles.actions}>
-          <Button title="Add" onPress={read} loading={reading} disabled={!text.trim()} style={{ flex: 1 }} />
+    <Screen
+      dock={
+        <ComposerBar>
+          <RoundButton icon={BookOpen} tone="plain" label="Log from your cookbook" onPress={() => setPicking({ date, mealType: suggested })} />
+          <TextInput
+            accessibilityLabel="What did you eat?"
+            value={text}
+            onChangeText={setText}
+            placeholder="What did you eat?"
+            placeholderTextColor={colors.muted}
+            selectionColor={colors.maroon}
+            maxLength={500}
+            returnKeyType="done"
+            onSubmitEditing={read}
+            style={styles.input}
+          />
+          <ComposerAction icon={reading ? Loader : Plus} label={reading ? 'Reading your meal' : text.trim() ? 'Add this meal' : 'Add a meal'}
+            disabled={reading}
+            onPress={() => (text.trim() ? void read() : setDraft({ date, mealType: suggested, items: [], source: 'QUICK_TEXT' }))} />
+        </ComposerBar>
+      }>
+      <TabTitle
+        title="Meals"
+        right={
           <Pressable
             accessibilityRole="button"
-            onPress={() => setPicking(true)}
-            style={({ pressed }) => [styles.fromBook, pressed && { opacity: 0.7 }]}>
-            <BookOpen size={18} strokeWidth={ICON_STROKE} color={colors.maroon} />
-            <Text variant="small" color="maroon" style={{ fontWeight: '700' }}>
-              From my recipes
+            accessibilityLabel={`${monthLabel(date, 'long')}. Choose a day`}
+            onPress={() => setCalendar(true)}
+            style={({ pressed }) => [styles.month, pressed && { opacity: 0.7 }]}>
+            <Calendar size={17} strokeWidth={ICON_STROKE} color={colors.ink} />
+            <Text variant="small" style={{ fontWeight: '700' }}>
+              {monthLabel(date)}
             </Text>
           </Pressable>
-        </View>
-      </Card>
-
-      <RingsCard title={dayLabel(date)} nutrients={dayNutrients(logs)} goals={back ? goals.filter((g) => g.goal.kind === 'NUTRIENT') : goals} />
-
-      {day?.status === 'error' ? (
-        <Card flat style={{ gap: spacing.sm }}>
-          <Text color="muted">{day.error}</Text>
-          <Button title="Try again" size="sm" variant="secondary" onPress={() => loadDay(date)} />
-        </Card>
-      ) : day?.status !== 'ready' && !logs.length ? (
-        <Skeleton height={72} />
-      ) : logs.length ? (
-        MEAL_TYPES.map((m) => <Meal key={m} title={MEAL_LABEL[m]} logs={logs.filter((l) => l.mealType === m)} onEdit={edit} />)
-      ) : (
-        <Text color="muted" align="center" style={{ padding: spacing.xl }}>
-          Nothing logged {back ? 'this day' : 'yet today'}.
+        }
+      />
+      <WeekStrip date={date} today={today} onPick={pick} />
+      <EnergyPanel
+        title={past ? `Energy · ${dayLabel(date)}` : 'Energy today'}
+        nutrients={dayNutrients(logs)}
+        goals={past ? goals.filter((g) => g.goal.kind === 'NUTRIENT') : goals}
+      />
+      <View style={styles.head}>
+        <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
+          Meal diary
         </Text>
+        {logs.length > 0 && (
+          <Text variant="small" color="muted">
+            kcal
+          </Text>
+        )}
+      </View>
+
+      {day?.status === 'error' && !logs.length ? (
+        <Recovery
+          art="envelope"
+          title="Diary unavailable"
+          message={day.error ?? 'Check your connection and try again.'}
+          onRetry={() => void loadDay(date)}
+        />
+      ) : day?.status !== 'ready' && !logs.length ? (
+        <View style={{ gap: 24 }}>
+          {[0, 1].map((i) => (
+            <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 13 }}>
+              <Skeleton width={46} height={46} radius={23} />
+              <View style={{ flex: 1, gap: 9 }}>
+                <Skeleton width="40%" height={15} />
+                <Skeleton width="65%" height={12} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : logs.length ? (
+        <View>
+          {logs.map((l, i) => (
+            <Entry key={l.id} log={l} last={i === logs.length - 1} onPress={() => edit(l)} />
+          ))}
+        </View>
+      ) : (
+        <View style={{ alignItems: 'center', paddingVertical: 6 }}>
+          <Art name="bowls" size={112} />
+          <Text color="muted" align="center">
+            Nothing logged {past ? 'this day' : 'yet today'}.
+          </Text>
+        </View>
       )}
 
-      <RecipePicker
-        visible={picking}
-        onClose={() => setPicking(false)}
-        onPick={(r) => {
-          setPicking(false);
-          setDraft({ date, mealType: suggested, items: [recipeItem(r)], source: 'RECIPE' });
+      <MonthSheet
+        visible={calendar}
+        date={date}
+        today={today}
+        onClose={() => setCalendar(false)}
+        onPick={(d) => {
+          pick(d);
+          setCalendar(false);
         }}
       />
-      <MealSheet draft={draft} onClose={() => setDraft(null)} onSaved={() => draft?.source === 'QUICK_TEXT' && !draft.id && setText('')} />
+      <RecipePicker
+        visible={!!picking}
+        onClose={() => setPicking(null)}
+        onPick={(r) => {
+          setPicking(null);
+          setDraft({ date, mealType: suggested, ...picking, items: [recipeItem(r)], source: 'RECIPE' });
+        }}
+      />
+      <MealSheet
+        draft={draft}
+        onBook={(into) => {
+          setDraft(null);
+          setPicking(into);
+        }}
+        onClose={() => setDraft(null)} onSaved={() => draft?.source === 'QUICK_TEXT' && !draft.id && setText('')} />
     </Screen>
   );
 }
 
-function Meal({ title, logs, onEdit }: { title: string; logs: MealLog[]; onEdit: (l: MealLog) => void }) {
-  if (!logs.length) return null;
-  const total = Math.round(dayNutrients(logs)?.calories ?? 0);
+/** One meal on the day's timeline. */
+function Entry({ log, last, onPress }: { log: MealLog; last: boolean; onPress: () => void }) {
+  const meal = log.mealType ?? 'SNACK';
+  const items = (log.items ?? []).flatMap((i) => (i ? [i] : []));
+  const what = items.map((i) => (i.kind === 'RECIPE' || items.length === 1 ? `${i.name} · ${amountLabel(i)}` : `${amountLabel(i)} ${i.name}`)).join(', ');
+  const kcal = Math.round(logNutrients(log).calories ?? 0);
   return (
-    <Card flat padded={false}>
-      <View style={styles.mealHead}>
-        <Text variant="bodyStrong">{title}</Text>
-        <Text variant="small" color="muted">
-          {total} kcal
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${MEAL_LABEL[meal]}: ${what}, ${kcal} kilocalories`}
+      accessibilityHint="Opens this meal to change or delete it"
+      onPress={onPress}
+      style={({ pressed }) => [styles.entry, pressed && { opacity: 0.6 }]}>
+      {!last && (
+        <Svg width={2} height={30} style={styles.link}>
+          <Line x1={1} y1={0} x2={1} y2={30} stroke={colors.orange} strokeWidth={1} strokeDasharray="3 3" />
+        </Svg>
+      )}
+      <Medal icon={STAMP[meal]} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text variant="bodyStrong" style={{ fontSize: 16 }}>
+          {MEAL_LABEL[meal]}
+        </Text>
+        <Text variant="small" color="muted" numberOfLines={2}>
+          {what}
         </Text>
       </View>
-      {logs.map((l) => (
-        <Pressable
-          key={l.id}
-          accessibilityRole="button"
-          accessibilityHint="Opens this meal to change or delete it"
-          onPress={() => onEdit(l)}
-          style={({ pressed }) => [styles.log, pressed && { backgroundColor: colors.cream2 }]}>
-          <View style={{ flex: 1 }}>
-            {(l.items ?? []).map((i, n) =>
-              i ? (
-                <Text key={n} numberOfLines={1}>
-                  {i.name} <Text color="muted">· {amountLabel(i)}</Text>
-                </Text>
-              ) : null,
-            )}
-          </View>
-          <Text variant="small" color="muted">
-            {Math.round(logNutrients(l).calories ?? 0)} kcal
-          </Text>
-          <ChevronRight size={16} strokeWidth={ICON_STROKE} color={colors.muted} />
-        </Pressable>
-      ))}
-    </Card>
+      <Text variant="bodyStrong">{kcal.toLocaleString('en-IN')}</Text>
+      <ChevronRight size={19} strokeWidth={ICON_STROKE} color={colors.maroon} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  days: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  fromBook: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: spacing.md },
-  mealHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', padding: spacing.lg, paddingBottom: spacing.sm },
-  log: {
+  month: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
+    gap: 8,
+    minHeight: 42,
+    paddingHorizontal: 14,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.white,
   },
+  head: { flexDirection: 'row', alignItems: 'center' },
+  entry: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 76, paddingVertical: 8 },
+  link: { position: 'absolute', left: 22, bottom: -15 },
+  input: textStyle(type.body, { lineHeight: undefined, flex: 1, minWidth: 0, color: colors.ink, paddingVertical: 10, paddingHorizontal: 4 }, { outlineStyle: 'none' }),
 });
