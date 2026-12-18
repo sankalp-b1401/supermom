@@ -1,19 +1,20 @@
-import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { Text } from '@/components/ui';
+import { Dish } from '@/components/recipes/Dish';
+import { DeepPanel, Disclosure, Text } from '@/components/ui';
 import type { Timeline } from '@/lib/agent';
-import { formatMinutes } from '@/lib/recipes';
-import { colors, dishColors, radii, spacing } from '@/theme/tokens';
+import { cachedRecipes, formatMinutes } from '@/lib/recipes';
+import { colors, dishColors } from '@/theme/tokens';
 
-import { cardBox } from './cardStyle';
-
-const LANE = 34;
 const LABEL = 70;
+const BAR = 26;
 const clock = (start: number, min: number) =>
   new Date(start + min * 60_000).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
 const colorOf = (dish: number) => dishColors[dish] ?? colors.muted;
+// Diagonal lines for a step that looks after itself, wide enough for any screen; the bar clips them.
+const HATCH = Array.from({ length: 160 }, (_, i) => `M${i * 7} 0l-${BAR} ${BAR}`).join('');
 
 /** A gap between time labels that leaves two to four of them across the card. */
 function tickStep(total: number) {
@@ -21,77 +22,82 @@ function tickStep(total: number) {
 }
 
 /**
- * COOKING_TIMELINE: the whole plan at a glance, one row per burner or vessel and one for the cook's own hands. Solid
- * bars need the cook, light ones look after themselves. Tap a bar to read it; "All steps" lists them in order.
+ * COOKING_TIMELINE: when to start, then the whole plan at a glance, one row per burner or vessel and one for the cook's
+ * own hands. Solid bars need the cook, striped ones look after themselves. Tap a bar to read it; the steps are also
+ * there as a list.
  */
 export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
   const [picked, setPicked] = useState<number | null>(null);
-  const [open, setOpen] = useState(false);
   const start = Date.parse(t.startAt);
   const at = (min: number) => `${(min / t.totalMin) * 100}%` as const;
   const step = tickStep(t.totalMin);
   const ticks = Array.from({ length: Math.ceil(t.totalMin / step) }, (_, i) => i * step);
-  const item = picked == null ? null : t.items[picked];
+  const burners = t.lanes.filter((l) => /^burner/i.test(l)).length;
+  // The plate is one of these dishes from the cook's own book, when it has a photo.
+  const names = t.dishes.map((d) => d.toLowerCase());
+  const dish = cachedRecipes().find((r) => r.imageKey && names.some((n) => `${r.title.toLowerCase()} `.startsWith(`${n} `)));
 
   return (
-    <View style={[cardBox, styles.card]}>
-      <View>
-        <Text variant="heading" color="maroonInk">
-          Ready at {clock(start, t.totalMin)}
-        </Text>
-        <Text variant="small" color="muted">
-          {formatMinutes(t.totalMin)} · start at {clock(start, 0)}
-        </Text>
-        {t.lateMin > 0 && (
-          <Text variant="small" color="warn">
-            {formatMinutes(t.lateMin)} later than you asked for
+    <View style={{ gap: 18 }}>
+      <DeepPanel style={{ gap: 8, minHeight: 154 }}>
+        <View style={{ paddingRight: 100, gap: 8 }}>
+          <Text variant="eyebrow" color="orangeSoft">
+            Start cooking at
           </Text>
-        )}
-      </View>
+          <Text variant="display" color="background" numberOfLines={1} adjustsFontSizeToFit>
+            {clock(start, 0)}
+          </Text>
+          <Text variant="small" color="orangeSoft">
+            {[formatMinutes(t.totalMin), burners && `${burners} burner${burners === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
+          </Text>
+          <Text variant="small" color="orangeSoft">
+            Ready at {clock(start, t.totalMin)}
+            {t.lateMin > 0 ? `, ${formatMinutes(t.lateMin)} later than you asked for` : ''}
+          </Text>
+        </View>
+        <Dish title={dish?.title ?? t.dishes[0] ?? 'Dinner'} imageKey={dish?.imageKey} size={152} shadow="feature" style={styles.plate} />
+      </DeepPanel>
 
-      <View style={styles.legend}>
-        {t.dishes.map((d, i) => (
-          <View key={i} style={styles.key}>
-            <View style={[styles.dot, { backgroundColor: colorOf(i) }]} />
-            <Text variant="small">{d}</Text>
-          </View>
-        ))}
-      </View>
-
-      <View>
+      <Text variant="heading">Burner schedule</Text>
+      <View style={{ gap: 14 }}>
+        <View style={styles.legend}>
+          {t.dishes.map((d, i) => (
+            <View key={i} style={styles.key}>
+              <View style={[styles.dot, { backgroundColor: colorOf(i) }]} />
+              <Text variant="caption">{d}</Text>
+            </View>
+          ))}
+        </View>
         <View style={styles.axis}>
           {ticks.map((m) => (
-            <Text key={m} variant="caption" color="muted" style={[styles.tick, { left: at(m) }]}>
+            <Text key={m} variant="caption" style={[styles.tick, { left: at(m) }]}>
               {clock(start, m).replace(/\s?[ap]m/, '')}
             </Text>
           ))}
         </View>
         {t.lanes.map((name, lane) => (
           <View key={name} style={styles.lane}>
-            <Text variant="caption" color="muted" style={styles.label} numberOfLines={2}>
+            <Text variant="caption" style={styles.label} numberOfLines={2}>
               {name}
             </Text>
-            <View style={styles.track}>
-              {ticks.map((m) => (
-                <View key={m} style={[styles.grid, { left: at(m) }]} />
-              ))}
+            <View style={styles.rail}>
               {t.items.map((s, i) =>
                 s.lane !== lane ? null : (
                   <Pressable
                     key={i}
                     accessibilityRole="button"
-                    accessibilityLabel={`${t.dishes[s.dish]}: ${s.task}, ${clock(start, s.start)} to ${clock(start, s.end)}`}
+                    accessibilityLabel={`${t.dishes[s.dish]}: ${s.task}, ${clock(start, s.start)} to ${clock(start, s.end)}${s.handsOn ? '' : ', cooks on its own'}`}
                     accessibilityState={{ selected: picked === i }}
-                    hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                    hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
                     onPress={() => setPicked(picked === i ? null : i)}
                     style={[styles.slot, { left: at(s.start), width: at(s.end - s.start) }]}>
-                    <View
-                      style={[
-                        styles.bar,
-                        { borderColor: colorOf(s.dish), backgroundColor: s.handsOn ? colorOf(s.dish) : `${colorOf(s.dish)}30` },
-                        picked === i && styles.picked,
-                      ]}
-                    />
+                    <View style={[styles.bar, { backgroundColor: s.handsOn ? colorOf(s.dish) : colors.white }, picked === i && styles.picked]}>
+                      {!s.handsOn && (
+                        <Svg width={1120} height={BAR}>
+                          <Path d={HATCH} stroke={colorOf(s.dish)} strokeWidth={2} />
+                        </Svg>
+                      )}
+                    </View>
                   </Pressable>
                 ),
               )}
@@ -100,33 +106,20 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
         ))}
       </View>
 
-      {item ? (
-        <View style={styles.detail} accessibilityLiveRegion="polite">
-          <StepLine t={t} index={picked!} start={start} />
+      {picked != null ? (
+        <View accessibilityLiveRegion="polite">
+          <StepLine t={t} index={picked} start={start} />
         </View>
       ) : (
-        <Text variant="caption" color="muted" style={{ fontWeight: '400' }}>
-          Solid bars need you. Light ones cook on their own. Tap one to see what it is.
+        <Text variant="small" color="muted">
+          Solid bars need you. Striped bars cook on their own.
         </Text>
       )}
-
-      {open && (
-        <View style={styles.list}>
-          {t.items.map((_, i) => (
-            <StepLine key={i} t={t} index={i} start={start} />
-          ))}
-        </View>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
-        style={({ pressed }) => [styles.toggle, pressed && { backgroundColor: colors.cream2 }]}>
-        <Text variant="bodyStrong" color="maroon">
-          {open ? 'Hide steps' : `All ${t.items.length} steps`}
-        </Text>
-        {open ? <ChevronUp size={18} color={colors.maroon} /> : <ChevronDown size={18} color={colors.maroon} />}
-      </Pressable>
+      <Disclosure title={`See all ${t.items.length} steps`}>
+        {t.items.map((_, i) => (
+          <StepLine key={i} t={t} index={i} start={start} />
+        ))}
+      </Disclosure>
     </View>
   );
 }
@@ -137,18 +130,18 @@ function StepLine({ t, index, start }: { t: Timeline; index: number; start: numb
   const where = [t.lanes[s.lane] === 'Resting' ? null : t.lanes[s.lane], s.tool, formatMinutes(s.end - s.start)];
   return (
     <View style={styles.step}>
-      <Text variant="small" color="muted" style={styles.time}>
+      <Text variant="small" color="muted" style={{ width: 62 }}>
         {clock(start, s.start)}
       </Text>
-      <View style={[styles.dot, { marginTop: 5, backgroundColor: colorOf(s.dish) }]} />
-      <View style={{ flex: 1 }}>
-        <Text variant="small">
-          <Text variant="small" style={{ fontWeight: '600' }}>
+      <View style={[styles.dot, { marginTop: 6, backgroundColor: colorOf(s.dish) }]} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="small" style={{ fontSize: 14 }}>
+          <Text variant="small" style={{ fontSize: 14, fontWeight: '700' }}>
             {t.dishes[s.dish]}:
           </Text>{' '}
           {s.task}
         </Text>
-        <Text variant="caption" color="muted" style={{ fontWeight: '400' }}>
+        <Text variant="caption" color="muted">
           {where.filter(Boolean).join(' · ')}
         </Text>
       </View>
@@ -157,31 +150,17 @@ function StepLine({ t, index, start }: { t: Timeline; index: number; start: numb
 }
 
 const styles = StyleSheet.create({
-  card: { width: '96%', padding: spacing.md, paddingBottom: 0, gap: spacing.md, overflow: 'hidden' },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs },
-  key: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  plate: { position: 'absolute', right: -50, top: '50%', marginTop: -53, transform: [{ rotate: '-14deg' }] },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
+  key: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
   axis: { height: 16, marginLeft: LABEL },
-  tick: { position: 'absolute', fontWeight: '400' },
-  lane: { flexDirection: 'row', alignItems: 'center', height: LANE, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  label: { width: LABEL, paddingRight: spacing.xs },
-  track: { flex: 1, height: LANE },
-  grid: { position: 'absolute', top: 0, bottom: 0, width: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-  slot: { position: 'absolute', top: 0, height: LANE, paddingVertical: 6, paddingRight: 2 }, // 2 px between neighbours
-  bar: { flex: 1, borderRadius: 4, borderWidth: 1 },
+  tick: { position: 'absolute' },
+  lane: { flexDirection: 'row', alignItems: 'center', minHeight: BAR },
+  label: { width: LABEL, paddingRight: 6 },
+  rail: { flex: 1, height: BAR, backgroundColor: colors.cream2 },
+  slot: { position: 'absolute', top: 0, height: BAR, paddingRight: 2 }, // 2 px between neighbours
+  bar: { flex: 1, borderRadius: 5, overflow: 'hidden' },
   picked: { borderWidth: 2, borderColor: colors.ink },
-  detail: { padding: spacing.sm, borderRadius: radii.sm, backgroundColor: colors.cream2 },
-  list: { gap: spacing.sm },
-  step: { flexDirection: 'row', gap: spacing.sm },
-  time: { width: 62 },
-  toggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    minHeight: 46,
-    marginHorizontal: -spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.line,
-  },
+  step: { flexDirection: 'row', gap: 8 },
 });

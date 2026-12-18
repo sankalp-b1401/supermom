@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui';
-import { colors, spacing } from '@/theme/tokens';
+import { colors, ICON_STROKE, spacing } from '@/theme/tokens';
 
 const BARS = 32;
 
@@ -50,9 +50,18 @@ export function Waveform({ levels, progress = 0, height = 26, color = colors.mar
 }
 
 /** A WhatsApp-style voice note: play/pause, waveform with progress, time, and a mic badge. */
-export function VoiceNote({ uri, ms, levels, badge = true, fill }: { uri: string; ms: number; levels: number[]; badge?: boolean; fill?: boolean }) {
+export function VoiceNote({ uri, ms, levels, badge = true, fill, dark }: {
+  uri: string;
+  ms: number;
+  levels: number[];
+  badge?: boolean;
+  fill?: boolean;
+  /** On the user's burgundy bubble. */
+  dark?: boolean;
+}) {
   const player = useAudioPlayer({ uri });
   const st = useAudioPlayerStatus(player);
+  const tint = dark ? colors.white : colors.maroon;
   const progress = st.duration ? st.currentTime / st.duration : 0;
 
   useEffect(() => {
@@ -71,20 +80,20 @@ export function VoiceNote({ uri, ms, levels, badge = true, fill }: { uri: string
     <View style={[styles.note, fill && { width: undefined, flex: 1 }]}>
       <Pressable accessibilityRole="button" accessibilityLabel={st.playing ? 'Pause' : 'Play'} hitSlop={8} onPress={toggle}>
         {st.playing ? (
-          <Pause size={28} color={colors.muted} fill={colors.muted} />
+          <Pause size={22} strokeWidth={ICON_STROKE} color={tint} fill={tint} />
         ) : (
-          <Play size={28} color={colors.muted} fill={colors.muted} />
+          <Play size={22} strokeWidth={ICON_STROKE} color={tint} fill={tint} />
         )}
       </Pressable>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Waveform levels={levels} progress={progress} />
-        <Text variant="caption" color="muted" style={{ fontWeight: '400' }}>
+      <View style={dark ? styles.line : { flex: 1, gap: 2 }}>
+        <Waveform levels={levels} progress={progress} color={dark ? colors.white : colors.orange} rest={dark ? '#C58A9B' : undefined} />
+        <Text variant="caption" color={dark ? 'cream' : 'muted'}>
           {mmss(st.playing || st.currentTime > 0 ? st.currentTime * 1000 : ms)}
         </Text>
       </View>
       {badge && (
         <View style={styles.badge}>
-          <Mic size={20} color={colors.white} />
+          <Mic size={20} strokeWidth={ICON_STROKE} color={colors.white} />
         </View>
       )}
     </View>
@@ -93,6 +102,7 @@ export function VoiceNote({ uri, ms, levels, badge = true, fill }: { uri: string
 
 const styles = StyleSheet.create({
   note: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, width: 250, paddingTop: 2 },
+  line: { flex: 1, flexDirection: 'row-reverse', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.sm },
   wave: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   bar: { width: 3, borderRadius: 2 },
   badge: {

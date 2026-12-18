@@ -7,23 +7,34 @@ import {
 } from 'expo-audio';
 import { Pause, Play, SendHorizontal, Square, Trash2 } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
-import { Text, toast } from '@/components/ui';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { RoundButton, Text, toast } from '@/components/ui';
+import { colors, ICON_STROKE, radii } from '@/theme/tokens';
 
 import { VoiceNote, Waveform, mmss, toLevel } from './VoiceNote';
 
 export type Recording = { uri: string; ms: number; levels: number[] };
+/** What the recorder is doing, for a page that shows it large. */
+export type RecorderState = { ms: number; on: boolean; done: boolean };
 
 const MAX_MS = 5 * 60 * 1000;
 const PRESET = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
 
 /**
- * WhatsApp's recorder, in the composer. It starts recording as soon as it mounts (the user just tapped the mic):
- * red dot, timer, live waveform, delete and stop. Stop gives a preview to play back, delete or send.
+ * WhatsApp's recorder, in place of the composer. It starts recording as soon as it mounts (the user just tapped the mic):
+ * red dot, timer, live waveform and pause in a pill, with delete and stop either side. Stop gives a preview to play back, delete or send.
  */
-export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => void; onCancel: () => void }) {
+export function VoiceRecorder({
+  onSend,
+  onCancel,
+  onState,
+}: {
+  onSend: (r: Recording) => void;
+  onCancel: () => void;
+  onState?: (s: RecorderState) => void;
+}) {
   const recorder = useAudioRecorder(PRESET);
   const st = useAudioRecorderState(recorder, 100);
   const [levels, setLevels] = useState<number[]>([]); // for drawing
@@ -32,6 +43,7 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => 
   const [paused, setPaused] = useState(false);
   const blink = useState(() => new Animated.Value(1))[0];
   const started = useRef(false);
+  const still = useReducedMotion();
 
   useEffect(() => {
     let alive = true;
@@ -51,8 +63,8 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => 
     })();
     const a = Animated.loop(
       Animated.sequence([
-        Animated.timing(blink, { toValue: 0.2, duration: 500, useNativeDriver: true }),
-        Animated.timing(blink, { toValue: 1, duration: 500, useNativeDriver: true }),
+        Animated.timing(blink, { toValue: 0.2, duration: 500, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(blink, { toValue: 1, duration: 500, useNativeDriver: Platform.OS !== 'web' }),
       ]),
     );
     a.start();
@@ -78,6 +90,12 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recorder]);
 
+  const seconds = Math.floor((take?.ms ?? st.durationMillis) / 1000);
+  useEffect(() => {
+    onState?.({ ms: seconds * 1000, on: !take && !paused, done: !!take });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seconds, take, paused]);
+
   async function stop() {
     const ms = recorder.getStatus().durationMillis;
     await recorder.stop();
@@ -91,7 +109,6 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => 
     setTake({ uri: recorder.uri, ms, levels: [...taken.current] });
   }
 
-
   const togglePause = () => {
     if (paused) recorder.record();
     else recorder.pause();
@@ -101,85 +118,70 @@ export function VoiceRecorder({ onSend, onCancel }: { onSend: (r: Recording) => 
   if (take) {
     return (
       <View style={styles.bar}>
-        <IconBtn label="Delete voice note" onPress={onCancel}>
-          <Trash2 size={22} color={colors.muted} />
-        </IconBtn>
-        <View style={styles.previewPill}>
+        <RoundButton icon={Trash2} tone="plain" color={colors.muted} label="Delete voice note" onPress={onCancel} />
+        <View style={[styles.pill, styles.preview]}>
           <VoiceNote uri={take.uri} ms={take.ms} levels={take.levels} badge={false} fill />
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Send voice note" onPress={() => onSend(take)} style={styles.send}>
-          <SendHorizontal size={22} color={colors.white} />
-        </Pressable>
+        <SolidButton label="Send voice note" onPress={() => onSend(take)}>
+          <SendHorizontal size={22} strokeWidth={ICON_STROKE} color={colors.white} />
+        </SolidButton>
       </View>
     );
   }
 
   return (
     <View style={styles.bar}>
-      <IconBtn label="Delete recording" onPress={onCancel}>
-        <Trash2 size={22} color={colors.muted} />
-      </IconBtn>
-      <View style={styles.recPill}>
-        <Animated.View style={[styles.redDot, { opacity: paused ? 1 : blink }]} />
-        <Text variant="bodyStrong" style={{ minWidth: 40 }}>
+      <RoundButton icon={Trash2} tone="plain" color={colors.muted} label="Delete recording" onPress={onCancel} />
+      <View style={styles.pill}>
+        <Animated.View style={[styles.redDot, { opacity: paused || still ? 1 : blink }]} />
+        <Text variant="bodyStrong" style={styles.time} accessibilityLabel={`Recorded ${mmss(st.durationMillis)}`}>
           {mmss(st.durationMillis)}
         </Text>
-        <View style={{ flex: 1, overflow: 'hidden', alignItems: 'flex-end' }}>
+        <View style={styles.wave}>
           <Waveform levels={levels} progress={1} height={24} color={colors.muted} />
         </View>
-        <IconBtn label={paused ? 'Resume recording' : 'Pause recording'} onPress={togglePause}>
-          {paused ? <Play size={20} color={colors.heart} fill={colors.heart} /> : <Pause size={20} color={colors.heart} />}
-        </IconBtn>
+        <RoundButton
+          icon={paused ? Play : Pause}
+          tone="plain"
+          color={colors.heart}
+          fill={paused ? colors.heart : undefined}
+          label={paused ? 'Resume recording' : 'Pause recording'}
+          onPress={togglePause}
+        />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Stop recording" onPress={() => void stop()} style={styles.send}>
+      <SolidButton label="Stop recording" onPress={() => void stop()}>
         <Square size={18} color={colors.white} fill={colors.white} />
-      </Pressable>
+      </SolidButton>
     </View>
   );
 }
 
-function IconBtn({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
+function SolidButton({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={styles.iconBtn}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={styles.send}>
       {children}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  iconBtn: { width: 40, height: 48, alignItems: 'center', justifyContent: 'center' },
-  recPill: {
+  bar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 59 },
+  pill: {
     flex: 1,
-    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
+    gap: 8,
+    minHeight: 50,
+    paddingLeft: 14,
+    paddingRight: 2,
     borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.outline,
     backgroundColor: colors.white,
   },
-  previewPill: {
-    flex: 1,
-    minHeight: 48,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    overflow: 'hidden',
-  },
-  redDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E53935' },
-  send: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.maroon,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  preview: { paddingRight: 14, overflow: 'hidden' },
+  redDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.alert },
+  time: { minWidth: 34 },
+  wave: { flex: 1, overflow: 'hidden', alignItems: 'flex-end' },
+  send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.maroon, alignItems: 'center', justifyContent: 'center' },
 });

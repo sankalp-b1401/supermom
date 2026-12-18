@@ -1,39 +1,21 @@
-import { Stack, useLocalSearchParams } from "expo-router";
-import { Mic, RotateCcw, SendHorizontal } from "lucide-react-native";
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-  type ScrollViewInstance,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLocalSearchParams } from 'expo-router';
+import { ArrowUp, Mic, RotateCcw, SquarePen } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { StyleSheet, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 
-import { Bubble, CHAT, Meta } from "@/components/chat/Bubble";
-import { Markdown } from "@/components/chat/Markdown";
-import { VoiceRecorder, type Recording } from "@/components/chat/Recorder";
-import { useKeyboardInset } from "@/components/chat/useKeyboardInset";
-import { ChatCards } from "@/components/chat/ChatCards";
-import { VoiceNote } from "@/components/chat/VoiceNote";
-import { TypingBubble, WorkingRow } from "@/components/chat/Working";
-import { Mascot } from "@/components/Mascot";
-import { Text } from "@/components/ui";
-import {
-  AgentError,
-  STARTERS,
-  asMeal,
-  type CardState,
-  loadMessages,
-  sendChat,
-  type ChatCard,
-  type VoiceAttachment,
-} from "@/lib/agent";
-import { uploadForImport } from "@/lib/imports";
-import { useSignedUrl } from "@/lib/recipe-photos";
-import { colors, radii, spacing, type } from "@/theme/tokens";
+import { ComposerAction, ComposerBar } from '@/components/AskBox';
+import { Bubble } from '@/components/chat/Bubble';
+import { ChatCards } from '@/components/chat/ChatCards';
+import { Markdown } from '@/components/chat/Markdown';
+import { VoiceRecorder, type Recording } from '@/components/chat/Recorder';
+import { Thinking } from '@/components/chat/Thinking';
+import { VoiceNote } from '@/components/chat/VoiceNote';
+import { Page, TopBar } from '@/components/Page';
+import { Blank, Link, Recovery, Rise, RoundButton, Skeleton, Text, textStyle } from '@/components/ui';
+import { AgentError, asMeal, type CardState, loadMessages, sendChat, type ChatCard, type VoiceAttachment } from '@/lib/agent';
+import { uploadForImport } from '@/lib/imports';
+import { useSignedUrl } from '@/lib/recipe-photos';
+import { colors, fonts } from '@/theme/tokens';
 
 type Msg = {
   key: string;
@@ -55,9 +37,6 @@ type Msg = {
 };
 type Resend = { text: string; voice?: VoiceAttachment };
 
-const GREETING =
-  "Hi! I'm Supermom 👋 Ask me what to cook with the time and things you have, or how to plan a meal. I'll look in your recipe book first.";
-
 let seq = 0;
 const nextKey = () => `m${++seq}`;
 
@@ -68,52 +47,52 @@ const recordingFile = (uri: string) => ({
 });
 
 /**
- * Chat with Supermom (F5, P3-3). `id` is a conversation id, or "new". `q` sends a first message straight away (the
- * starters on the Ask tab and Home's Ask box); `voice` (see voiceParam) sends a voice note straight away. The reply streams in: typing dots, then the tool status line while Supermom checks the
- * book, then the text as it's written, then recipe cards.
+ * Chat with Supermom (F5, P3-3). `id` is a conversation id, or "new" (`title` comes with one from the list). `q` sends a
+ * first message straight away (the tiles on the Ask tab); `voice` (see voiceParam) sends a voice note straight away. The
+ * reply streams in: the pot being stirred, with what Supermom is checking, then the text as it's written, then the cards.
  */
 export default function ChatScreen() {
   const params = useLocalSearchParams<{
     id: string;
+    title?: string;
     q?: string;
     voice?: string;
-    focus?: string; // "1": open with the keyboard up (Home's Ask bar)
+    focus?: string; // "1": open with the keyboard up (the Ask bar)
   }>();
-  const insets = useSafeAreaInsets();
-  const [cid, setCid] = useState<string | null>(
-    params.id && params.id !== "new" ? params.id : null,
-  );
+  const [cid, setCid] = useState<string | null>(params.id && params.id !== 'new' ? params.id : null);
+  const [title, setTitle] = useState(params.title ?? '');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(Boolean(cid));
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null); // the tool status line
   const [remaining, setRemaining] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
-  const [openedAt] = useState(() => Date.now()); // the greeting's time
-  const [keyboardRef, keyboardInset] = useKeyboardInset();
   const scroll = useRef<ScrollViewInstance>(null);
+  const input = useRef<TextInputInstance>(null);
   const abort = useRef<AbortController | null>(null);
   const cidRef = useRef(cid);
   const started = useRef(false);
+  const chat = useRef(0); // goes up when they start a new chat here
+  // Follow the reply as it grows, unless they scrolled up to read. `until` covers a chat that has just been opened.
+  const follow = useRef({ atEnd: true, until: 0 });
 
   useEffect(() => () => abort.current?.abort(), []);
-  useEffect(() => {
-    if (keyboardInset) scroll.current?.scrollToEnd({ animated: true });
-  }, [keyboardInset]);
 
   // Load an existing conversation.
   useEffect(() => {
-    if (!params.id || params.id === "new") return;
+    if (!params.id || params.id === 'new') return;
     let live = true;
     loadMessages(params.id)
       .then((saved) => {
         if (!live) return;
+        follow.current = { atEnd: true, until: Date.now() + 1500 };
         setMsgs(
           saved.map((m) => ({
             key: m.id,
-            from: m.role === "USER" ? "user" : "agent",
+            from: m.role === 'USER' ? 'user' : 'agent',
             text: m.content,
             cards: m.cards,
             voice: m.voice ?? undefined,
@@ -122,16 +101,12 @@ export default function ChatScreen() {
           })),
         );
       })
-      .catch(
-        () =>
-          live &&
-          setLoadError("Couldn't load this chat. Check your connection."),
-      )
+      .catch(() => live && setLoadError(true))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
-  }, [params.id]);
+  }, [params.id, attempt]);
 
   const send = useCallback(
     async (
@@ -164,7 +139,7 @@ export default function ChatScreen() {
             ]
           : []),
       ]);
-      // The reply bubble appears with the first text or card, so the typing dots show until then.
+      // The reply bubble appears with the first text or card, so the stirring pot shows until then.
       const upsert = (change: (m: Msg) => Msg) =>
         setMsgs((ms) => {
           const i = ms.findIndex((m) => m.key === replyKey);
@@ -190,11 +165,13 @@ export default function ChatScreen() {
         await sendChat(
           { text, conversationId: cidRef.current, voice },
           (e) => {
+            if (ctrl.signal.aborted) return; // they moved on to a new chat
             switch (e.event) {
               case "meta":
                 cidRef.current = e.conversationId;
                 setCid(e.conversationId);
                 setRemaining(e.remaining);
+                if (e.title) setTitle(e.title);
                 break;
               case "tool_status":
                 setStatus(e.text);
@@ -232,6 +209,7 @@ export default function ChatScreen() {
           ctrl.signal,
         );
       } catch (err) {
+        if (ctrl.signal.aborted) return;
         const message =
           err instanceof Error
             ? err.message
@@ -248,9 +226,11 @@ export default function ChatScreen() {
           },
         }));
       } finally {
-        if (abort.current === ctrl) abort.current = null;
-        setBusy(false);
-        setStatus(null);
+        if (abort.current === ctrl) {
+          abort.current = null;
+          setBusy(false);
+          setStatus(null);
+        }
       }
     },
     [],
@@ -271,10 +251,12 @@ export default function ChatScreen() {
         { key, from: "user", text: "", cards: [], at: Date.now(), voice },
       ]);
       setBusy(true);
+      const here = chat.current;
       let stored: string;
       try {
         [stored] = await uploadForImport([recordingFile(rec.uri)]);
       } catch {
+        if (here !== chat.current) return;
         setBusy(false);
         setMsgs((ms) =>
           ms.map((m) =>
@@ -291,6 +273,7 @@ export default function ChatScreen() {
         );
         return;
       }
+      if (here !== chat.current) return; // a new chat was started meanwhile
       setMsgs((ms) =>
         ms.map((m) =>
           m.key === key ? { ...m, voice: { ...voice, key: stored } } : m,
@@ -347,223 +330,134 @@ export default function ChatScreen() {
       ),
     );
 
-  const lastAgent = msgs.reduce(
-    (at, m, i) => (m.from === "agent" ? i : at),
-    -1,
-  );
-  const replying =
-    busy && (msgs.length === 0 || msgs[msgs.length - 1].from === "user");
-  const subtitle = busy ? (status ?? "typing…") : "online";
+  /** A fresh, empty chat, in place. It is only kept once something is sent. */
+  const startNew = () => {
+    chat.current++;
+    abort.current?.abort();
+    abort.current = null;
+    started.current = true;
+    cidRef.current = null;
+    setCid(null);
+    setTitle('');
+    setMsgs([]);
+    setLoading(false);
+    setLoadError(false);
+    setDraft('');
+    setBusy(false);
+    setStatus(null);
+    setRecording(false);
+    setTimeout(() => input.current?.focus(), 50);
+  };
+
+  const replying = busy && (msgs.length === 0 || msgs[msgs.length - 1].from === 'user');
+  const empty = !loading && !loadError && msgs.length === 0 && !busy;
 
   return (
-    <View
-      ref={keyboardRef}
-      style={{ flex: 1, backgroundColor: CHAT.wallpaper }}
-    >
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          headerShadowVisible: false,
-          headerTintColor: colors.maroonInk,
-          headerStyle: { backgroundColor: colors.background },
-          headerTitle: () => (
-            <View style={styles.header}>
-              <Mascot size={36} avatar />
-              <View style={{ flexShrink: 1 }}>
-                <Text variant="heading" color="maroonInk">
-                  Supermom
-                </Text>
-                <Text
-                  variant="caption"
-                  color={busy ? "ok" : "muted"}
-                  style={{ fontWeight: "400" }}
-                  numberOfLines={1}
-                >
-                  {subtitle}
-                </Text>
-              </View>
-            </View>
-          ),
-        }}
-      />
-
-      <ScrollView
-        ref={scroll}
-        contentContainerStyle={styles.thread}
-        keyboardShouldPersistTaps="handled"
-        onContentSizeChange={() =>
-          scroll.current?.scrollToEnd({ animated: true })
-        }
-      >
-        {loading ? (
-          <ActivityIndicator
-            color={colors.maroon}
-            style={{ marginTop: spacing.xl }}
-          />
-        ) : loadError ? (
-          <View style={styles.dayChip}>
-            <Text variant="small" color="warn">
-              {loadError}
+    <Page
+      scrollRef={scroll}
+      top={
+        <TopBar line label={title || (cid ? 'Conversation' : 'New chat')} right={<RoundButton icon={SquarePen} label="New chat" onPress={startNew} />} />
+      }
+      onScroll={(e) => {
+        const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        follow.current.atEnd = contentOffset.y + layoutMeasurement.height > contentSize.height - 80;
+      }}
+      onContentSizeChange={() => {
+        const f = follow.current;
+        if (f.atEnd && (busy || Date.now() < f.until)) scroll.current?.scrollToEnd({ animated: busy });
+      }}
+      contentStyle={[{ gap: 22 }, empty && { flexGrow: 1, justifyContent: 'center' }]}
+      footer={
+        <>
+          {remaining != null && remaining <= 10 && (
+            <Text variant="caption" color="muted" align="center">
+              {remaining === 0 ? 'No messages left today' : `${remaining} message${remaining === 1 ? '' : 's'} left today`}
             </Text>
-          </View>
-        ) : msgs.length === 0 && !busy ? (
-          <>
-            <Bubble from="agent" tail>
-              <Text>{GREETING}</Text>
-              <Meta at={openedAt} from="agent" />
-            </Bubble>
-            <View style={styles.starters}>
-              {STARTERS.map((s) => (
-                <Pressable
-                  key={s}
-                  accessibilityRole="button"
-                  onPress={() => void send(s)}
-                  style={({ pressed }) => [
-                    styles.starter,
-                    pressed && { backgroundColor: colors.cream },
-                  ]}
-                >
-                  <Text variant="small" color="maroonInk">
-                    {s}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-          </>
-        ) : null}
-
-        {msgs.map((m, i) => {
-          const prev = msgs[i - 1];
-          const tail = !prev || prev.from !== m.from;
-          return (
-            <View key={m.key} style={styles.group}>
-              {(!!m.text || !!m.voice || !m.error) && (
-                <Bubble from={m.from} tail={tail}>
-                  {m.voice && <ChatVoice voice={m.voice} />}
-                  {m.from === "agent" ? (
-                    <Markdown text={m.text} />
-                  ) : (
-                    !!m.text && <Text>{m.text}</Text>
-                  )}
-                  {m.interrupted && (
-                    <Text variant="caption" color="muted" style={styles.cut}>
-                      Reply cut short
-                    </Text>
-                  )}
-                  <Meta
-                    at={m.at}
-                    from={m.from}
-                    read={m.from === "user" && i < lastAgent}
-                  />
-                </Bubble>
-              )}
-              <ChatCards
-                cards={m.cards}
-                // The server saves the reply just after its cards arrive: a tap waits for that.
-                locked={busy && i === msgs.length - 1}
-                replaced={newerMeals(msgs, i)}
-                onState={(actionId, state) => setCardState(m.key, actionId, state)}
+          )}
+          {recording ? (
+            <VoiceRecorder onSend={(r) => void sendVoice(r)} onCancel={() => setRecording(false)} />
+          ) : (
+            <ComposerBar>
+              <TextInput
+                ref={input}
+                accessibilityLabel="Ask Supermom"
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="Ask Supermom…"
+                autoFocus={params.focus === '1'}
+                placeholderTextColor={colors.muted}
+                selectionColor={colors.maroon}
+                multiline
+                maxLength={2000}
+                style={styles.input}
               />
-              {m.error && (
-                <View style={styles.errorRow}>
-                  <Text variant="small" color="warn" style={{ flexShrink: 1 }}>
-                    {m.error.message}
-                  </Text>
-                  {m.error.retry && !busy && (
-                    <Pressable
-                      accessibilityRole="button"
-                      onPress={() => retry(m.error!.retry!)}
-                      style={styles.retry}
-                    >
-                      <RotateCcw size={14} color={colors.maroon} />
-                      <Text
-                        variant="small"
-                        color="maroon"
-                        style={{ fontWeight: "600" }}
-                      >
-                        Retry
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
+              {draft.trim() ? (
+                <ComposerAction icon={ArrowUp} label="Send" disabled={busy} onPress={() => void send(draft)} />
+              ) : (
+                <ComposerAction icon={Mic} label="Record a voice note" disabled={busy} onPress={() => setRecording(true)} />
               )}
-            </View>
-          );
-        })}
-
-        {busy && status ? (
-          <WorkingRow lines={[status]} />
-        ) : replying ? (
-          <TypingBubble />
-        ) : null}
-      </ScrollView>
-
-      {remaining != null && remaining <= 10 && (
-        <Text
-          variant="caption"
-          color="muted"
-          align="center"
-          style={{ paddingTop: spacing.xs }}
-        >
-          {remaining === 0
-            ? "No messages left today"
-            : `${remaining} message${remaining === 1 ? "" : "s"} left today`}
-        </Text>
+            </ComposerBar>
+          )}
+        </>
+      }>
+      {loading && (
+        <>
+          <Skeleton height={52} style={{ width: '70%', alignSelf: 'flex-end' }} />
+          <Skeleton height={96} />
+          <Skeleton height={52} style={{ width: '55%', alignSelf: 'flex-end' }} />
+        </>
       )}
-      <View
-        style={[
-          styles.composer,
-          {
-            paddingBottom: keyboardInset
-              ? keyboardInset + spacing.sm
-              : Math.max(insets.bottom, spacing.sm),
-          },
-        ]}
-      >
-        {recording ? (
-          <View style={{ flex: 1 }}>
-            <VoiceRecorder
-              onSend={(r) => void sendVoice(r)}
-              onCancel={() => setRecording(false)}
-            />
-          </View>
-        ) : (
-          <>
-            <TextInput
-              value={draft}
-              onChangeText={setDraft}
-              placeholder="Ask Supermom"
-              autoFocus={params.focus === "1"}
-              placeholderTextColor={colors.muted}
-              multiline
-              maxLength={2000}
-              style={styles.input}
-            />
-            {draft.trim() ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Send"
-                disabled={busy}
-                onPress={() => void send(draft)}
-                style={[styles.send, busy && { opacity: 0.4 }]}
-              >
-                <SendHorizontal size={22} color={colors.white} />
-              </Pressable>
-            ) : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Record a voice note"
-                disabled={busy}
-                onPress={() => setRecording(true)}
-                style={[styles.send, busy && { opacity: 0.4 }]}
-              >
-                <Mic size={22} color={colors.white} />
-              </Pressable>
-            )}
-          </>
-        )}
-      </View>
-    </View>
+      {loadError && (
+        <Recovery
+          art="envelope"
+          title="Chat unavailable"
+          message="Check your connection and try again."
+          onRetry={() => {
+            setLoadError(false);
+            setLoading(true);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+      {empty && (
+        <Blank art="basket" title="What’s on hand?" message="Tell me what’s in the fridge, who’s eating and when you want to serve." />
+      )}
+
+      {msgs.map((m, i) => (
+        <View key={m.key} style={{ gap: 14 }}>
+          {m.from === 'user' ? (
+            <Bubble>
+              {m.voice && <ChatVoice voice={m.voice} pending={busy && i === msgs.length - 1} />}
+              {!!m.text && <Text color="white">{m.text}</Text>}
+            </Bubble>
+          ) : (
+            !!m.text && <Markdown text={m.text} />
+          )}
+          {m.interrupted && (
+            <Text variant="small" color="muted">
+              Reply cut short
+            </Text>
+          )}
+          <ChatCards
+            cards={m.cards}
+            // The server saves the reply just after its cards arrive: a tap waits for that.
+            locked={busy && i === msgs.length - 1}
+            replaced={newerMeals(msgs, i)}
+            onState={(actionId, state) => setCardState(m.key, actionId, state)}
+          />
+          {m.error && (
+            <Rise style={[styles.error, m.from === 'user' && { alignSelf: 'flex-end' }]}>
+              <Text variant="small" color="warn" style={{ flexShrink: 1 }} accessibilityLiveRegion="polite">
+                {m.error.message}
+              </Text>
+              {m.error.retry && !busy && <Link title="Retry" icon={RotateCcw} onPress={() => m.error?.retry && retry(m.error.retry)} />}
+            </Rise>
+          )}
+        </View>
+      ))}
+
+      {((busy && status) || replying) && <Thinking text={status} />}
+    </Page>
   );
 }
 
@@ -581,112 +475,23 @@ function newerMeals(msgs: Msg[], index: number) {
 }
 
 /** A voice note in the thread: plays the local recording, or the stored one (signed URL); then what it said. */
-function ChatVoice({ voice }: { voice: NonNullable<Msg["voice"]> }) {
+function ChatVoice({ voice, pending }: { voice: NonNullable<Msg['voice']>; pending: boolean }) {
   const signed = useSignedUrl(voice.uri ? null : voice.key);
   const uri = voice.uri ?? signed;
   return (
-    <View style={{ gap: spacing.xs }}>
-      {uri ? (
-        <VoiceNote uri={uri} ms={voice.ms} levels={voice.levels ?? FLAT} />
-      ) : (
-        <ActivityIndicator
-          color={colors.maroon}
-          style={{ width: 250, height: 42 }}
-        />
-      )}
-      {!!voice.transcript && (
-        <Text variant="small" color="muted" style={styles.transcript}>
-          “{voice.transcript}”
+    <>
+      {uri ? <VoiceNote dark badge={false} uri={uri} ms={voice.ms} levels={voice.levels ?? FLAT} /> : <View style={{ width: 250, height: 42 }} />}
+      {(!!voice.transcript || pending) && (
+        <Text variant="small" color="cream" style={{ maxWidth: 250 }}>
+          {voice.transcript || 'Writing down what you said…'}
         </Text>
       )}
-    </View>
+    </>
   );
 }
-const FLAT = Array.from(
-  { length: 40 },
-  (_, i) => 0.25 + 0.2 * Math.abs(Math.sin(i * 1.7)),
-);
+const FLAT = Array.from({ length: 40 }, (_, i) => 0.25 + 0.2 * Math.abs(Math.sin(i * 1.7)));
 
 const styles = StyleSheet.create({
-  transcript: { maxWidth: 250, fontStyle: "italic" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginLeft: -spacing.sm,
-  },
-  thread: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.md,
-    gap: 3,
-  },
-  group: { gap: 3 },
-  dayChip: {
-    alignSelf: "center",
-    paddingHorizontal: spacing.md,
-    paddingVertical: 4,
-    borderRadius: radii.sm,
-    backgroundColor: colors.white,
-  },
-  starters: {
-    gap: spacing.xs,
-    marginTop: spacing.sm,
-    marginLeft: 8,
-    width: "84%",
-  },
-  starter: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.cream2,
-  },
-  cut: { marginTop: 2, fontStyle: "italic", fontWeight: "400" },
-  errorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    alignSelf: "flex-start",
-    maxWidth: "84%",
-    marginLeft: 12,
-    marginTop: spacing.xs,
-  },
-  retry: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radii.pill,
-    backgroundColor: colors.white,
-  },
-  composer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-  },
-  input: {
-    ...type.body,
-    flex: 1,
-    color: colors.ink,
-    minHeight: 48,
-    maxHeight: 120,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 12,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-  },
-  send: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.maroon,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  error: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12 },
+  input: textStyle({ fontFamily: fonts.regular, fontSize: 16, color: colors.ink, flex: 1, minHeight: 44, maxHeight: 120, paddingLeft: 12, paddingVertical: 11 }),
 });

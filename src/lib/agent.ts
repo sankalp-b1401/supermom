@@ -74,13 +74,12 @@ export class AgentError extends Error {
   }
 }
 
-/** Starters on an empty chat and the Ask tab: the plan's example conversations (§F5). */
-export const STARTERS = [
-  "I'm running late, I have 30 minutes to cook and eat breakfast. What can I make?",
-  "I'm missing my mom's food. It's Sunday, what can I cook for lunch?",
-  'Guests are coming in 2 hours. Help me plan a dinner.',
-  "I'm short on protein today. What should I eat?",
-];
+/** The three ways in on the Ask tab: each opens a new chat that asks this. */
+export const STARTERS = {
+  quick: 'I have 30 minutes. What can I cook for dinner?',
+  menu: 'Help me plan a dinner menu.',
+  log: 'I want to log a meal.',
+};
 
 export const agentAvailable = () => Boolean(agentUrl);
 

@@ -1,13 +1,15 @@
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronRight, MessageCircle, SquarePen } from 'lucide-react-native';
+import { CalendarDays, History, Timer, Utensils, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Mascot } from '@/components/Mascot';
+import { AskBox } from '@/components/AskBox';
 import { Screen } from '@/components/Screen';
-import { Text, toast } from '@/components/ui';
+import { Art, Confirm, Link, Notice, RoundButton, Row, Sheet, Skeleton, Text, toast } from '@/components/ui';
 import { STARTERS, deleteConversation, listConversations, type Conversation } from '@/lib/agent';
-import { colors, radii, spacing } from '@/theme/tokens';
+import { colors, ICON_STROKE, radii } from '@/theme/tokens';
+
+const RECENT = 5; // on the page; History has them all
 
 /** "12:40 pm" today, "Yesterday", a weekday this week, else "17 Dec". */
 function when(iso: string) {
@@ -20,174 +22,137 @@ function when(iso: string) {
   return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 
-/** Ask tab (F5): start a chat (or tap a starter), and the list of past chats, newest first. */
+const newChat = (q?: string) =>
+  router.push({ pathname: '/chat/[id]', params: q ? { id: 'new', q } : { id: 'new', focus: '1' } });
+
+/** Ask tab (F5): three ways to start a chat, the past chats, and the Ask bar. Long-press a chat to delete it. */
 export default function AskScreen() {
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [error, setError] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [deleting, setDeleting] = useState<Conversation | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      let live = true;
-      listConversations()
-        .then((c) => {
-          if (!live) return;
-          setChats(c);
-          setError(false);
-        })
-        .catch(() => live && setError(true));
-      return () => {
-        live = false;
-      };
-    }, []),
+  const load = useCallback(() => {
+    let live = true;
+    listConversations()
+      .then((c) => {
+        if (!live) return;
+        setChats(c);
+        setError(false);
+      })
+      .catch(() => live && setError(true));
+    return () => {
+      live = false;
+    };
+  }, []);
+  useFocusEffect(load);
+
+  const row = (c: Conversation, i: number) => (
+    <Row
+      key={c.id}
+      line={i > 0}
+      light
+      title={c.title}
+      note={when(c.lastMessageAt)}
+      onPress={() => {
+        setHistory(false);
+        router.push({ pathname: '/chat/[id]', params: { id: c.id, title: c.title } });
+      }}
+      onLongPress={() => {
+        setHistory(false);
+        setDeleting(c);
+      }}
+    />
   );
 
-  const open = (id: string, q?: string) =>
-    router.push({ pathname: '/chat/[id]', params: q ? { id, q } : { id } });
-
-  const remove = (c: Conversation) =>
-    Alert.alert('Delete this chat?', `"${c.title}" and its messages will be deleted.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          setChats((cs) => cs?.filter((x) => x.id !== c.id) ?? null);
-          deleteConversation(c.id).catch(() => toast({ kind: 'error', message: "Couldn't delete that chat" }));
-        },
-      },
-    ]);
-
   return (
-    <Screen
-      title="Ask Supermom"
-      right={
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="New chat"
-          onPress={() => open('new')}
-          style={({ pressed }) => [styles.newBtn, pressed && { opacity: 0.8 }]}>
-          <SquarePen size={18} color={colors.white} />
-          <Text variant="bodyStrong" color="white">
-            New chat
-          </Text>
-        </Pressable>
-      }>
-      <View style={styles.hello}>
-        <Mascot size={56} avatar />
-        <View style={{ flex: 1 }}>
-          <Text variant="heading" color="maroonInk">
-            What shall we cook?
-          </Text>
-          <Text variant="small" color="muted">
-            I know your recipe book, your diet and your kitchen.
+    <View style={{ flex: 1 }}>
+      <Screen dock={<AskBox />}>
+        <View style={styles.between}>
+          <Text variant="eyebrow">Your kitchen assistant</Text>
+          <RoundButton icon={History} label="Past conversations" onPress={() => setHistory(true)} />
+        </View>
+        <View style={{ alignItems: 'center', gap: 4 }}>
+          <Art name="handi" size={154} />
+          <Text variant="title" align="center" accessibilityRole="header">
+            What’s cooking?
           </Text>
         </View>
-      </View>
+        <View style={styles.tiles}>
+          <Tile icon={Timer} title="Quick dinner" onPress={() => newChat(STARTERS.quick)} />
+          <Tile icon={CalendarDays} title="Plan a menu" deep onPress={() => newChat(STARTERS.menu)} />
+          <Tile icon={Utensils} title="Log a meal" onPress={() => newChat(STARTERS.log)} />
+        </View>
+        <View style={styles.between}>
+          <Text variant="heading">Conversations</Text>
+          <Link title="New chat" onPress={() => newChat()} />
+        </View>
+        {chats ? (
+          chats.length ? (
+            <View>{chats.slice(0, RECENT).map(row)}</View>
+          ) : (
+            <Text color="muted">Your chats will be kept here.</Text>
+          )
+        ) : error ? (
+          <Notice right={<Link title="Try again" onPress={load} />}>Couldn’t load your chats.</Notice>
+        ) : (
+          <View style={{ gap: 12 }}>
+            <Skeleton height={58} />
+            <Skeleton height={58} />
+          </View>
+        )}
+      </Screen>
 
-      <Text variant="caption" color="muted" style={styles.section}>
-        TRY ASKING
-      </Text>
-      <View style={styles.starters}>
-        {STARTERS.map((s) => (
-          <Pressable
-            key={s}
-            accessibilityRole="button"
-            onPress={() => open('new', s)}
-            style={({ pressed }) => [styles.starter, pressed && { backgroundColor: colors.cream }]}>
-            <Text variant="small" color="maroonInk" style={{ flex: 1 }}>
-              {s}
+      <Sheet visible={history} onClose={() => setHistory(false)} title="Conversations">
+        {chats?.length ? (
+          <View>
+            {chats.map(row)}
+            <Text variant="small" color="muted" style={{ paddingTop: 12 }}>
+              Press and hold a chat to delete it.
             </Text>
-            <ChevronRight size={16} color={colors.muted} />
-          </Pressable>
-        ))}
-      </View>
+          </View>
+        ) : (
+          <Text color="muted">{error ? 'Couldn’t load your chats. Check your connection.' : 'Your chats will be kept here.'}</Text>
+        )}
+      </Sheet>
+      <Confirm
+        visible={!!deleting}
+        title="Delete chat?"
+        message={`“${deleting?.title ?? ''}” and its messages will be deleted.`}
+        keep="Keep chat"
+        action="Delete chat"
+        onKeep={() => setDeleting(null)}
+        onConfirm={() => {
+          const c = deleting;
+          if (!c) return;
+          setDeleting(null);
+          setChats((cs) => cs?.filter((x) => x.id !== c.id) ?? null);
+          deleteConversation(c.id).catch(() => {
+            toast({ kind: 'error', message: 'Couldn’t delete that chat.' });
+            load();
+          });
+        }}
+      />
+    </View>
+  );
+}
 
-      <Text variant="caption" color="muted" style={styles.section}>
-        YOUR CHATS
+function Tile({ icon: Icon, title, deep, onPress }: { icon: LucideIcon; title: string; deep?: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, deep && { backgroundColor: colors.burgundy }, pressed && { opacity: 0.8 }]}>
+      <Icon size={22} strokeWidth={ICON_STROKE} color={deep ? colors.background : colors.burgundy} />
+      <Text variant="label" color={deep ? 'background' : 'burgundy'} style={{ fontSize: 13 }}>
+        {title}
       </Text>
-      {chats === null && !error ? (
-        <ActivityIndicator color={colors.maroon} style={{ marginTop: spacing.md }} />
-      ) : error && !chats ? (
-        <Text variant="small" color="warn">
-          Couldn&apos;t load your chats. Check your connection.
-        </Text>
-      ) : chats && chats.length === 0 ? (
-        <Text variant="small" color="muted">
-          No chats yet. Ask anything about cooking to start one.
-        </Text>
-      ) : (
-        <View style={styles.list}>
-          {chats?.map((c, i) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              accessibilityHint="Long-press to delete"
-              onPress={() => open(c.id)}
-              onLongPress={() => remove(c)}
-              style={({ pressed }) => [styles.row, i > 0 && styles.rowLine, pressed && { backgroundColor: colors.cream2 }]}>
-              <View style={styles.rowIcon}>
-                <MessageCircle size={18} color={colors.maroon} />
-              </View>
-              <Text style={{ flex: 1 }} numberOfLines={1}>
-                {c.title}
-              </Text>
-              <Text variant="caption" color="muted" style={{ fontWeight: '400' }}>
-                {when(c.lastMessageAt)}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
-    </Screen>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.maroon,
-  },
-  hello: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    backgroundColor: colors.cream,
-  },
-  section: { marginTop: spacing.xl, marginBottom: spacing.sm, letterSpacing: 0.6 },
-  starters: { gap: spacing.sm },
-  starter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-  },
-  list: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.white,
-    overflow: 'hidden',
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: 14 },
-  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
-  rowIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.cream2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, minHeight: 81, gap: 9, paddingVertical: 16, paddingHorizontal: 9, borderRadius: radii.xl, backgroundColor: colors.cream },
 });
