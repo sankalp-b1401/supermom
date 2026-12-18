@@ -122,7 +122,7 @@ export function FilterPanel({
           <Pressable
             accessibilityRole="button"
             hitSlop={10}
-            onPress={() => setDraft({ ...NO_FILTER, query: draft.query, favourites: draft.favourites })}>
+            onPress={() => setDraft({ ...NO_FILTER, query: draft.query, favourites: draft.favourites, inSeason: draft.inSeason })}>
             <Text variant="small" color="maroon" style={styles.clearAll}>
               Clear all
             </Text>

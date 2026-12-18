@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, Clock, EllipsisVertical, Heart, Minus, Pencil, Plus, Share2, Trash2, Users } from 'lucide-react-native';
+import { ChevronLeft, Clock, EllipsisVertical, Heart, Leaf, Minus, Pencil, Plus, Share2, Trash2, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,6 +27,8 @@ import {
   type Recipe,
   type RecipeStep,
 } from '@/lib/recipes';
+import { inSeason, regionOf } from '@/lib/seasonal';
+import { useSession } from '@/providers/SessionProvider';
 import { colors, radii, spacing, type } from '@/theme/tokens';
 
 /** Every recipe page's photo is this tall (plus the status-bar inset), whatever the recipe. */
@@ -291,6 +293,7 @@ export default function RecipeDetailScreen() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const recipe = cached ?? fetched;
 
+  const region = regionOf(useSession().profile?.homeCuisine);
   const [servings, setServings] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mealDraft, setMealDraft] = useState<MealDraft | null>(null);
@@ -323,6 +326,7 @@ export default function RecipeDetailScreen() {
   const credit = attribution(recipe);
   const steps = ([...(recipe.steps ?? [])].filter(Boolean) as RecipeStep[]).sort((a, b) => a.order - b.order);
   const tags = (recipe.tags ?? []).filter((t): t is string => !!t && t !== 'sample');
+  const fresh = inSeason(recipe, localDate(), region);
   const info = [
     formatMinutes(totalTime(recipe)),
     recipe.course?.find(Boolean),
@@ -384,6 +388,14 @@ export default function RecipeDetailScreen() {
               </Text>
               <ServingsStepper value={n} onChange={setServings} />
             </View>
+            {fresh.length > 0 && (
+              <View style={styles.season}>
+                <Leaf size={14} strokeWidth={2} color={colors.maroonInk} />
+                <Text variant="small" color="maroonInk" style={{ flex: 1 }}>
+                  In season now: {fresh.slice(0, 3).join(', ').toLowerCase()}
+                </Text>
+              </View>
+            )}
           </View>
 
           {recipe.status !== 'DRAFT' && (
@@ -539,6 +551,7 @@ const styles = StyleSheet.create({
   },
   stepBtn: { width: 22, height: 24, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 12, textAlign: 'center', fontWeight: '700', color: colors.ink },
+  season: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   hr: { height: 1, backgroundColor: colors.line },
   section: { gap: spacing.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },

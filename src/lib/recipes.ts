@@ -2,6 +2,7 @@ import { getCurrentUser } from 'aws-amplify/auth';
 import { useSyncExternalStore } from 'react';
 
 import { db, type Schema } from './data';
+import { inSeason } from './seasonal';
 
 /**
  * F2 recipe book: data access, an in-memory cache of the user's book shared by every screen, and the pure
@@ -490,6 +491,7 @@ export const CALORIE_RANGES: Range[] = [
 export type BookFilter = {
   query: string;
   favourites: boolean;
+  inSeason: boolean; // uses fresh produce that's in season now (src/lib/seasonal.ts)
   sort: SortKey;
   times: string[]; // TIME_RANGES ids
   calories: string[]; // CALORIE_RANGES ids
@@ -502,6 +504,7 @@ export type BookFilter = {
 export const NO_FILTER: BookFilter = {
   query: '',
   favourites: false,
+  inSeason: false,
   sort: 'recent',
   times: [],
   calories: [],
@@ -521,7 +524,7 @@ export function panelCount(f: BookFilter) {
 
 /** True when something narrows the list. */
 export function isFiltering(f: BookFilter) {
-  return !!(f.query.trim() || f.favourites || panelCount(f) - (f.sort !== 'recent' ? 1 : 0));
+  return !!(f.query.trim() || f.favourites || f.inSeason || panelCount(f) - (f.sort !== 'recent' ? 1 : 0));
 }
 
 /** Filtering or a non-default sort works on the device, so it needs every page of the book loaded. */
@@ -550,13 +553,14 @@ const anyOf = (values: (string | null)[] | null | undefined, wanted: string[]) =
   (values ?? []).some((v) => !!v && wanted.some((w) => w.toLowerCase() === v.toLowerCase()));
 
 /** Search (every word must match the name, ingredients, tags…), then each filter group. Within a group, any choice matches. */
-export function matches(r: Recipe, f: BookFilter) {
+export function matches(r: Recipe, f: BookFilter, date = '', region: string | null = null) {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
     const h = haystack(r);
     if (!words.every((w) => h.includes(w))) return false;
   }
   if (f.favourites && !r.isFavorite) return false;
+  if (f.inSeason && !inSeason(r, date, region).length) return false;
   if (f.times.length && !inRanges(totalTime(r), f.times, TIME_RANGES)) return false;
   if (f.calories.length && !inRanges(caloriesPerServing(r), f.calories, CALORIE_RANGES)) return false;
   if (f.courses.length && !anyOf(r.course, f.courses)) return false;

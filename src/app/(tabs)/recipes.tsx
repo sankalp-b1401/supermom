@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
-import { ChevronDown, Clock, Heart, Plus, Search, SlidersHorizontal, X } from 'lucide-react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ChevronDown, Clock, Heart, Leaf, Plus, Search, SlidersHorizontal, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
@@ -8,11 +8,14 @@ import { CodeSheet } from '@/components/recipes/CodeSheet';
 import { RecipeArt } from '@/components/recipes/RecipeArt';
 import { CARD_IMAGE_HEIGHT, RecipeCard } from '@/components/recipes/RecipeCard';
 import { ADD_OPTIONS, UnfinishedDot, useAddOption } from '@/components/AddRecipeCard';
+import { useToday } from '@/lib/goals';
 import { isImportMode } from '@/lib/imports';
 import { Screen } from '@/components/Screen';
+import { regionOf } from '@/lib/seasonal';
+import { useSession } from '@/providers/SessionProvider';
 import { syncSampleRecipes } from '@/lib/sample-recipes';
 import { ICON_STROKE, useTabBarInset } from '@/components/TabBar';
-import { Button, EmptyState, Sheet, Skeleton, Text, toast } from '@/components/ui';
+import { Button, EmptyState, Sheet, Skeleton, Text } from '@/components/ui';
 import { FilterPanel, OptionRow } from '@/components/recipes/FilterPanel';
 import {
   NO_FILTER,
@@ -145,6 +148,15 @@ export default function RecipesScreen() {
   const book = useRecipeBook();
   const tabInset = useTabBarInset();
   const [filter, setFilter] = useState<BookFilter>(NO_FILTER);
+  const today = useToday();
+  const region = regionOf(useSession().profile?.homeCuisine);
+  // Home's "in season" link: each tap sends a new value, and shows just those recipes.
+  const { season } = useLocalSearchParams<{ season?: string }>();
+  const [seenSeason, setSeenSeason] = useState<string>();
+  if (season && season !== seenSeason) {
+    setSeenSeason(season);
+    setFilter({ ...NO_FILTER, inSeason: true });
+  }
   const [adding, setAdding] = useState(false);
   const [enteringCode, setEnteringCode] = useState(false);
   const addOption = useAddOption(); // the red dots, and continue-or-new for an unfinished chat
@@ -171,8 +183,8 @@ export default function RecipesScreen() {
   const saved = useMemo(() => book.items.filter((r) => r.status !== 'DRAFT'), [book.items]);
   const drafts = useMemo(() => book.items.filter((r) => r.status === 'DRAFT'), [book.items]);
   const shown = useMemo(
-    () => sortRecipes(filtering ? saved.filter((r) => matches(r, filter)) : saved, filter.sort),
-    [saved, filter, filtering],
+    () => sortRecipes(filtering ? saved.filter((r) => matches(r, filter, today, region)) : saved, filter.sort),
+    [saved, filter, filtering, today, region],
   );
   const options = useMemo(() => facets(saved), [saved]);
 
@@ -260,6 +272,12 @@ export default function RecipesScreen() {
                 fill={filter.favourites ? colors.heart : 'transparent'}
               />
             }
+          />
+          <FilterChip
+            label="In season"
+            on={filter.inSeason}
+            onPress={() => patch({ inSeason: !filter.inSeason })}
+            icon={<Leaf size={14} strokeWidth={2} color={filter.inSeason ? colors.maroonInk : colors.muted} />}
           />
           <FilterChip
             label={timeLabel}
