@@ -1,9 +1,9 @@
-import { BookOpen, X } from 'lucide-react-native';
+import { X } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Dish } from '@/components/recipes/Dish';
-import { Art, Button, Chip, Chips, Input, Link, RoundButton, Sheet, Stepper, Text, toast } from '@/components/ui';
+import { Art, Button, Chip, Chips, RoundButton, Sheet, Stepper, Text, toast } from '@/components/ui';
 import { addDays, localDate } from '@/lib/goal-progress';
 import {
   addNutrients,
@@ -15,7 +15,6 @@ import {
   MEAL_LABEL,
   MEAL_TYPES,
   nutrientsOf,
-  parseQuickLog,
   saveMeal,
   withAmount,
   type MealDraft,
@@ -26,13 +25,11 @@ import { colors } from '@/theme/tokens';
 type Handlers = {
   onClose: () => void;
   onSaved?: () => void;
-  /** Pick a recipe instead of typing, for the day and meal chosen so far. */
-  onBook?: (into: Pick<MealDraft, 'date' | 'mealType'>) => void;
 };
 
 /**
  * The one place a meal is confirmed or changed: from a recipe, from quick text (check what was read), or a saved meal.
- * Opened with no items, it first asks what was eaten. Nothing is saved until Save.
+ * Nothing is saved until Save.
  */
 export function MealSheet({ draft, ...rest }: { draft: MealDraft | null } & Handlers) {
   return draft && <Editor draft={draft} {...rest} />;
@@ -40,14 +37,12 @@ export function MealSheet({ draft, ...rest }: { draft: MealDraft | null } & Hand
 
 const failed = (e: unknown) => toast({ message: e instanceof Error ? e.message : String(e), kind: 'error' });
 
-function Editor({ draft, onClose, onSaved, onBook }: { draft: MealDraft } & Handlers) {
+function Editor({ draft, onClose, onSaved }: { draft: MealDraft } & Handlers) {
   const [mealType, setMealType] = useState(draft.mealType);
   const [date, setDate] = useState(draft.date);
   // Amounts change from the original item each time, so rounding never piles up.
   const [rows, setRows] = useState(() => draft.items.map((item, key) => ({ key, item, amount: amountOf(item) })));
-  const [busy, setBusy] = useState<'save' | 'delete' | 'read' | null>(null);
-  const [text, setText] = useState('');
-  const [pickedMeal, setPickedMeal] = useState(false);
+  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
 
   const items = rows.map((r) => (r.amount === amountOf(r.item) ? r.item : withAmount(r.item, r.amount)));
   const total = addNutrients(items.map((i) => nutrientsOf(i.nutrition)));
@@ -60,29 +55,13 @@ function Editor({ draft, onClose, onSaved, onBook }: { draft: MealDraft } & Hand
 
   const change = (key: number, amount: number) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, amount } : r)));
 
-  const empty = !rows.length;
-
-  async function read() {
-    if (!text.trim() || busy) return;
-    setBusy('read');
-    try {
-      const found = await parseQuickLog(text.trim());
-      if (found.mealType && !pickedMeal) setMealType(found.mealType); // "idli for breakfast"; a meal tapped here wins
-      setRows(found.items.map((item, key) => ({ key, item, amount: amountOf(item) })));
-      if (!found.items.length) toast('Couldn’t find any food in that. Try “2 rotis and dal”.');
-    } catch (e) {
-      failed(e);
-    } finally {
-      setBusy(null);
-    }
-  }
   async function save() {
     setBusy('save');
     try {
       await saveMeal({ ...draft, date, mealType, items });
       onClose();
       onSaved?.();
-      toast({ message: draft.id ? 'Meal updated' : `Added to ${meal}`, kind: 'success' });
+      toast({ message: draft.id ? 'Meal updated' : `Added to ${meal}${date === today ? '' : ` · ${dayLabel(date)}`}`, kind: 'success' });
     } catch (e) {
       failed(e);
       setBusy(null);
@@ -109,32 +88,25 @@ function Editor({ draft, onClose, onSaved, onBook }: { draft: MealDraft } & Hand
     <Sheet
       visible
       onClose={onClose}
-      title={`${draft.id ? 'Edit' : empty ? 'Add' : draft.source === 'QUICK_TEXT' ? 'Review' : 'Log'} ${meal}`}
+      title={`${draft.id ? 'Edit' : draft.source === 'QUICK_TEXT' ? 'Review' : 'Log'} ${meal}`}
       footer={
-        empty ? (
-          <Button title="Review meal" fullWidth loading={busy === 'read'} disabled={!!busy || !text.trim()} onPress={read} />
-        ) : (
-          <>
-            <Button title={draft.id ? 'Save changes' : 'Save meal'} fullWidth loading={busy === 'save'} disabled={!!busy} onPress={save} />
-            {draft.id && (
-              <Button title="Delete meal" variant="danger" fullWidth loading={busy === 'delete'} disabled={!!busy} onPress={remove} />
-            )}
-          </>
-        )
-      }>
+        <>
+          <Button title={draft.id ? 'Save changes' : 'Save meal'} fullWidth loading={busy === 'save'} disabled={!!busy} onPress={save} />
+          {draft.id && (
+            <Button title="Delete meal" variant="danger" fullWidth loading={busy === 'delete'} disabled={!!busy} onPress={remove} />
+          )}
+        </>
+      }
+    >
       <View style={{ alignItems: 'center', gap: 2 }}>
         {only ? <Dish title={only.name} imageKey={recipe?.imageKey} size={116} /> : <Art name="bowls" size={112} />}
-        {!empty && (
-          <>
-            <View style={styles.energy}>
-              <Text variant="display">{Math.round(total.calories ?? 0).toLocaleString('en-IN')}</Text>
-              <Text color="muted">kcal</Text>
-            </View>
-            <Text variant="small" color="muted" align="center">
-              {Math.round(total.proteinG ?? 0)} g protein · {Math.round(total.carbsG ?? 0)} g carbs · {Math.round(total.fatG ?? 0)} g fat
-            </Text>
-          </>
-        )}
+        <View style={styles.energy}>
+          <Text variant="display">{Math.round(total.calories ?? 0).toLocaleString('en-IN')}</Text>
+          <Text color="muted">kcal</Text>
+        </View>
+        <Text variant="small" color="muted" align="center">
+          {Math.round(total.proteinG ?? 0)} g protein · {Math.round(total.carbsG ?? 0)} g carbs · {Math.round(total.fatG ?? 0)} g fat
+        </Text>
       </View>
       <Chips>
         {dates.map((d) => (
@@ -143,31 +115,9 @@ function Editor({ draft, onClose, onSaved, onBook }: { draft: MealDraft } & Hand
       </Chips>
       <Chips>
         {MEAL_TYPES.map((m) => (
-          <Chip
-            key={m}
-            label={MEAL_LABEL[m]}
-            selected={m === mealType}
-            onPress={() => {
-              setMealType(m);
-              setPickedMeal(true);
-            }}
-          />
+          <Chip key={m} label={MEAL_LABEL[m]} selected={m === mealType} onPress={() => setMealType(m)} />
         ))}
       </Chips>
-      {empty && (
-        <View style={{ gap: 12 }}>
-          <Input
-            label="What did you eat?"
-            value={text}
-            onChangeText={setText}
-            placeholder="2 rotis and a katori of dal"
-            maxLength={500}
-            returnKeyType="done"
-            onSubmitEditing={read}
-          />
-          {onBook && <Link align="left" icon={BookOpen} title="Choose from your cookbook" onPress={() => onBook({ date, mealType })} />}
-        </View>
-      )}
       <View>
         {rows.map((r, i) => {
           const step = amountStep(items[i]);
@@ -207,13 +157,11 @@ function Editor({ draft, onClose, onSaved, onBook }: { draft: MealDraft } & Hand
           );
         })}
       </View>
-      {!empty && (
-        <Text variant="small" color="muted">
-          {missing
-            ? 'Some nutrition isn’t worked out yet, so it won’t count towards the day.'
-            : 'Estimated values. Adjust portions as needed.'}
-        </Text>
-      )}
+      <Text variant="small" color="muted">
+        {missing
+          ? 'Some nutrition isn’t worked out yet, so it won’t count towards the day.'
+          : 'Estimated values. Adjust portions as needed.'}
+      </Text>
     </Sheet>
   );
 }

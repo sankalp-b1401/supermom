@@ -1,8 +1,10 @@
 import { getCurrentUser } from 'aws-amplify/auth';
+import { remove } from 'aws-amplify/storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
 import { db, type Schema } from './data';
 import { addDays, localDate } from './goal-progress';
+import { uploadForImport } from './imports';
 import type { NutritionFacts, Recipe } from './recipes';
 
 /**
@@ -309,9 +311,23 @@ export async function deleteMeal(log: Pick<MealLog, 'id' | 'date'>) {
   if (day) setDay(log.date, { logs: day.logs.filter((l) => l.id !== log.id) });
 }
 
-/** "2 rotis, dal" → items with nutrition, not saved yet. */
-export async function parseQuickLog(text: string) {
-  const res = await db().queries.parseQuickLog({ text });
+/**
+ * "I had 2 rotis and dal for dinner yesterday" → items with nutrition, and the meal and day if it says them. Nothing is
+ * saved yet. `said` is a recording instead of text. Throws with a message for the user when there is no meal in it.
+ */
+export async function parseQuickLog(text: string, said?: { uri: string }) {
+  if (!said && !/\p{L}/u.test(text)) throw new Error('Nice try. That’s not food.');
+  let s3Key: string | undefined;
+  const res = await (async () => {
+    if (said) [s3Key] = await uploadForImport([{ uri: said.uri, mimeType: 'audio/mp4', ext: said.uri.split('.').pop() || 'm4a' }]);
+    return db().queries.parseQuickLog(s3Key ? { s3Key } : { text });
+  })().catch(() => null);
+  if (s3Key) void remove({ path: s3Key }).catch(() => {}); // only needed for the reading
+  if (!res || res.errors?.some((e) => /network/i.test(e.message)))
+    throw new Error('Couldn’t reach Supermom. Check your connection and try again.');
   if (!res.data) throw new Error(errText(res.errors, "Couldn't read that. Try again."));
-  return { items: (res.data.items ?? []).filter((i): i is MealItem => !!i), mealType: res.data.mealType ?? null };
+  const items = (res.data.items ?? []).filter((i): i is MealItem => !!i);
+  if (!items.length) throw new Error('Nice try. That’s not food.');
+  const { mealType, daysAgo } = res.data;
+  return { items, mealType: mealType ?? null, date: daysAgo == null ? null : addDays(localDate(), -daysAgo) };
 }

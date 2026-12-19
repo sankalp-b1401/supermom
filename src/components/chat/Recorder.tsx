@@ -30,10 +30,16 @@ export function VoiceRecorder({
   onSend,
   onCancel,
   onState,
+  maxMs = MAX_MS,
+  slim,
 }: {
   onSend: (r: Recording) => void;
   onCancel: () => void;
   onState?: (s: RecorderState) => void;
+  /** Stops by itself after this long. */
+  maxMs?: number;
+  /** Lower, for the tab pages' bar. */
+  slim?: boolean;
 }) {
   const recorder = useAudioRecorder(PRESET);
   const st = useAudioRecorderState(recorder, 100);
@@ -84,7 +90,7 @@ export function VoiceRecorder({
       if (!s.isRecording) return;
       taken.current.push(toLevel(s.metering));
       setLevels(taken.current.slice(-40));
-      if (s.durationMillis >= MAX_MS) void stop(); // stop only uses the recorder, refs and setters, so this first-render copy is fine
+      if (s.durationMillis >= maxMs) void stop(); // stop only uses the recorder, refs and setters, so this first-render copy is fine
     }, 100);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,12 +123,12 @@ export function VoiceRecorder({
 
   if (take) {
     return (
-      <View style={styles.bar}>
+      <View style={[styles.bar, slim && { minHeight: 48 }]}>
         <RoundButton icon={Trash2} tone="plain" color={colors.muted} label="Delete voice note" onPress={onCancel} />
-        <View style={[styles.pill, styles.preview]}>
+        <View style={[styles.pill, styles.preview, slim && { minHeight: 44 }]}>
           <VoiceNote uri={take.uri} ms={take.ms} levels={take.levels} badge={false} fill />
         </View>
-        <SolidButton label="Send voice note" onPress={() => onSend(take)}>
+        <SolidButton slim={slim} label="Send voice note" onPress={() => onSend(take)}>
           <SendHorizontal size={22} strokeWidth={ICON_STROKE} color={colors.white} />
         </SolidButton>
       </View>
@@ -130,9 +136,9 @@ export function VoiceRecorder({
   }
 
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, slim && { minHeight: 48 }]}>
       <RoundButton icon={Trash2} tone="plain" color={colors.muted} label="Delete recording" onPress={onCancel} />
-      <View style={styles.pill}>
+      <View style={[styles.pill, slim && { minHeight: 44 }]}>
         <Animated.View style={[styles.redDot, { opacity: paused || still ? 1 : blink }]} />
         <Text variant="bodyStrong" style={styles.time} accessibilityLabel={`Recorded ${mmss(st.durationMillis)}`}>
           {mmss(st.durationMillis)}
@@ -149,16 +155,16 @@ export function VoiceRecorder({
           onPress={togglePause}
         />
       </View>
-      <SolidButton label="Stop recording" onPress={() => void stop()}>
+      <SolidButton slim={slim} label="Stop recording" onPress={() => void stop()}>
         <Square size={18} color={colors.white} fill={colors.white} />
       </SolidButton>
     </View>
   );
 }
 
-function SolidButton({ label, onPress, children }: { label: string; onPress: () => void; children: React.ReactNode }) {
+function SolidButton({ slim, label, onPress, children }: { slim?: boolean; label: string; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={styles.send}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={4} onPress={onPress} style={[styles.send, slim && { width: 40, height: 40 }]}>
       {children}
     </Pressable>
   );

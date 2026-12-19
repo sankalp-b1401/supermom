@@ -1,15 +1,28 @@
-import { BookOpen, Calendar, ChevronRight, Coffee, Loader, Moon, Plus, Sun, Sunrise, type LucideIcon } from 'lucide-react-native';
+import {
+  ArrowUp,
+  BookOpen,
+  Calendar,
+  ChevronRight,
+  CircleAlert,
+  Coffee,
+  Mic,
+  Moon,
+  Sun,
+  Sunrise,
+  type LucideIcon,
+} from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import Svg, { Line } from 'react-native-svg';
 
 import { ComposerAction, ComposerBar } from '@/components/AskBox';
+import { VoiceRecorder } from '@/components/chat/Recorder';
 import { EnergyPanel } from '@/components/meals/DayTotals';
 import { monthLabel, MonthSheet, WeekStrip } from '@/components/meals/Days';
 import { MealSheet } from '@/components/meals/MealSheet';
 import { RecipePicker } from '@/components/meals/RecipePicker';
 import { Screen, TabTitle } from '@/components/Screen';
-import { Art, Medal, Recovery, RoundButton, Skeleton, Text, textStyle, toast } from '@/components/ui';
+import { Art, Medal, Recovery, RoundButton, Skeleton, Text, textStyle } from '@/components/ui';
 import { useGoals, useToday } from '@/lib/goals';
 import {
   amountLabel,
@@ -32,7 +45,7 @@ import { colors, ICON_STROKE, radii, type } from '@/theme/tokens';
 const STAMP: Record<MealType, LucideIcon> = { BREAKFAST: Sunrise, LUNCH: Sun, SNACK: Coffee, DINNER: Moon };
 const ORDER = (l: MealLog) => MEAL_TYPES.indexOf(l.mealType ?? 'SNACK');
 
-/** F6 Meals: the day's energy and diary, with quick entry at the bottom: type what you ate, or pick a recipe. */
+/** F6 Meals: the day's energy and diary, with quick entry at the bottom: say what you ate, or pick a recipe. */
 export default function MealsScreen() {
   const today = useToday();
   const [chosen, setChosen] = useState<string | null>(null); // null is today, so midnight moves it along
@@ -42,7 +55,9 @@ export default function MealsScreen() {
   const { items: goals } = useGoals();
   const [text, setText] = useState('');
   const [reading, setReading] = useState(false);
-  const [picking, setPicking] = useState<Pick<MealDraft, 'date' | 'mealType'> | null>(null);
+  const [problem, setProblem] = useState<string | null>(null); // why the text couldn't be read; stays until it changes
+  const [picking, setPicking] = useState(false);
+  const [recording, setRecording] = useState(false);
   const [calendar, setCalendar] = useState(false);
   const [draft, setDraft] = useState<MealDraft | null>(null);
 
@@ -51,14 +66,16 @@ export default function MealsScreen() {
   // A day gone by has no "meal of the moment": start from the first one not logged yet.
   const suggested = past ? (MEAL_TYPES.find((m) => !logs.some((l) => l.mealType === m)) ?? 'SNACK') : mealTypeNow();
 
-  async function read() {
-    if (!text.trim() || reading) return;
+  async function read(said?: { uri: string }) {
+    if ((!said && !text.trim()) || reading) return;
+    Keyboard.dismiss();
+    setProblem(null);
     setReading(true);
     try {
-      const { items, mealType } = await parseQuickLog(text.trim());
-      setDraft({ date, mealType: mealType ?? suggested, items, source: 'QUICK_TEXT' });
+      const found = await parseQuickLog(text.trim(), said);
+      setDraft({ date: found.date ?? date, mealType: found.mealType ?? suggested, items: found.items, source: 'QUICK_TEXT' });
     } catch (e) {
-      toast({ message: e instanceof Error ? e.message : String(e), kind: 'error' });
+      setProblem(e instanceof Error ? e.message : String(e));
     } finally {
       setReading(false);
     }
@@ -76,25 +93,80 @@ export default function MealsScreen() {
   return (
     <Screen
       dock={
-        <ComposerBar>
-          <RoundButton icon={BookOpen} tone="plain" label="Log from your cookbook" onPress={() => setPicking({ date, mealType: suggested })} />
-          <TextInput
-            accessibilityLabel="What did you eat?"
-            value={text}
-            onChangeText={setText}
-            placeholder="What did you eat?"
-            placeholderTextColor={colors.muted}
-            selectionColor={colors.maroon}
-            maxLength={500}
-            returnKeyType="done"
-            onSubmitEditing={read}
-            style={styles.input}
-          />
-          <ComposerAction icon={reading ? Loader : Plus} label={reading ? 'Reading your meal' : text.trim() ? 'Add this meal' : 'Add a meal'}
-            disabled={reading}
-            onPress={() => (text.trim() ? void read() : setDraft({ date, mealType: suggested, items: [], source: 'QUICK_TEXT' }))} />
-        </ComposerBar>
-      }>
+        <View style={{ gap: 8 }}>
+          {problem && (
+            <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.problem}>
+              <CircleAlert size={18} strokeWidth={ICON_STROKE} color={colors.danger} />
+              <Text variant="small" style={{ flex: 1 }}>
+                {problem}
+              </Text>
+            </View>
+          )}
+          {recording ? (
+            <ComposerBar slim recording>
+              <VoiceRecorder
+                slim
+                maxMs={60_000}
+                onCancel={() => setRecording(false)}
+                onSend={(take) => {
+                  setRecording(false);
+                  void read(take);
+                }}
+              />
+            </ComposerBar>
+          ) : (
+            <ComposerBar slim grows>
+              <View style={{ flex: 1, justifyContent: 'center' }}>
+                {/* not the box's own placeholder: that one wraps and scrolls on Android */}
+                {!text && (
+                  <Text color="muted" numberOfLines={1} style={styles.hint}>
+                    {reading ? 'Reading your meal...' : 'I had 2 rotis and dal...'}
+                  </Text>
+                )}
+                <TextInput
+                  accessibilityLabel="What did you eat?"
+                  value={text}
+                  onChangeText={(t) => {
+                    setText(t);
+                    setProblem(null);
+                  }}
+                  selectionColor={colors.maroon}
+                  editable={!reading}
+                  multiline
+                  submitBehavior="blurAndSubmit"
+                  maxLength={500}
+                  returnKeyType="done"
+                  onSubmitEditing={() => void read()}
+                  style={styles.input}
+                />
+              </View>
+              <View style={styles.buttons}>
+                {reading ? (
+                  <View accessibilityLabel="Reading your meal" style={styles.reading}>
+                    <ActivityIndicator color={colors.maroon} />
+                  </View>
+                ) : text.trim() ? (
+                  <ComposerAction slim icon={ArrowUp} label="Review this meal" onPress={() => void read()} />
+                ) : (
+                  <>
+                    <RoundButton
+                      icon={Mic}
+                      tone="plain"
+                      label="Say what you ate"
+                      onPress={() => {
+                        setProblem(null);
+                        setRecording(true);
+                      }}
+                    />
+                    <ComposerAction slim icon={BookOpen} label="Log from your cookbook" onPress={() => setPicking(true)} />
+                  </>
+                )}
+              </View>
+            </ComposerBar>
+          )}
+        </View>
+      }
+    >
       <TabTitle
         title="Meals"
         right={
@@ -102,7 +174,8 @@ export default function MealsScreen() {
             accessibilityRole="button"
             accessibilityLabel={`${monthLabel(date, 'long')}. Choose a day`}
             onPress={() => setCalendar(true)}
-            style={({ pressed }) => [styles.month, pressed && { opacity: 0.7 }]}>
+            style={({ pressed }) => [styles.month, pressed && { opacity: 0.7 }]}
+          >
             <Calendar size={17} strokeWidth={ICON_STROKE} color={colors.ink} />
             <Text variant="small" style={{ fontWeight: '700' }}>
               {monthLabel(date)}
@@ -172,20 +245,14 @@ export default function MealsScreen() {
         }}
       />
       <RecipePicker
-        visible={!!picking}
-        onClose={() => setPicking(null)}
+        visible={picking}
+        onClose={() => setPicking(false)}
         onPick={(r) => {
-          setPicking(null);
-          setDraft({ date, mealType: suggested, ...picking, items: [recipeItem(r)], source: 'RECIPE' });
+          setPicking(false);
+          setDraft({ date, mealType: suggested, items: [recipeItem(r)], source: 'RECIPE' });
         }}
       />
-      <MealSheet
-        draft={draft}
-        onBook={(into) => {
-          setDraft(null);
-          setPicking(into);
-        }}
-        onClose={() => setDraft(null)} onSaved={() => draft?.source === 'QUICK_TEXT' && !draft.id && setText('')} />
+      <MealSheet draft={draft} onClose={() => setDraft(null)} onSaved={() => draft?.source === 'QUICK_TEXT' && !draft.id && setText('')} />
     </Screen>
   );
 }
@@ -194,7 +261,9 @@ export default function MealsScreen() {
 function Entry({ log, last, onPress }: { log: MealLog; last: boolean; onPress: () => void }) {
   const meal = log.mealType ?? 'SNACK';
   const items = (log.items ?? []).flatMap((i) => (i ? [i] : []));
-  const what = items.map((i) => (i.kind === 'RECIPE' || items.length === 1 ? `${i.name} · ${amountLabel(i)}` : `${amountLabel(i)} ${i.name}`)).join(', ');
+  const what = items
+    .map((i) => (i.kind === 'RECIPE' || items.length === 1 ? `${i.name} · ${amountLabel(i)}` : `${amountLabel(i)} ${i.name}`))
+    .join(', ');
   const kcal = Math.round(logNutrients(log).calories ?? 0);
   return (
     <Pressable
@@ -202,7 +271,8 @@ function Entry({ log, last, onPress }: { log: MealLog; last: boolean; onPress: (
       accessibilityLabel={`${MEAL_LABEL[meal]}: ${what}, ${kcal} kilocalories`}
       accessibilityHint="Opens this meal to change or delete it"
       onPress={onPress}
-      style={({ pressed }) => [styles.entry, pressed && { opacity: 0.6 }]}>
+      style={({ pressed }) => [styles.entry, pressed && { opacity: 0.6 }]}
+    >
       {!last && (
         <Svg width={2} height={30} style={styles.link}>
           <Line x1={1} y1={0} x2={1} y2={30} stroke={colors.orange} strokeWidth={1} strokeDasharray="3 3" />
@@ -238,5 +308,32 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center' },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 76, paddingVertical: 8 },
   link: { position: 'absolute', left: 22, bottom: -15 },
-  input: textStyle(type.body, { lineHeight: undefined, flex: 1, minWidth: 0, color: colors.ink, paddingVertical: 10, paddingHorizontal: 4 }, { outlineStyle: 'none' }),
+  hint: { position: 'absolute', left: 13, right: 4, pointerEvents: 'none' },
+  // Grows with the text up to about six lines, then scrolls.
+  input: textStyle(
+    type.body,
+    {
+      lineHeight: undefined,
+      minHeight: 44,
+      maxHeight: 148,
+      color: colors.ink,
+      paddingVertical: 10,
+      paddingLeft: 13,
+      paddingRight: 8,
+      textAlignVertical: 'center',
+    },
+    { outlineStyle: 'none', fieldSizing: 'content', resize: 'none' },
+  ),
+  buttons: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
+  reading: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  problem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colors.outline,
+    backgroundColor: colors.white,
+  },
 });
