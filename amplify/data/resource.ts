@@ -433,16 +433,17 @@ const schema = a
       .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
 
     /**
-     * Reads what someone typed ("2 rotis, dal, 1 katori dahi") into items with nutrition. Nothing is saved: the app
+     * Reads what someone typed ("2 rotis, dal, 1 katori dahi") or said (`s3Key`, a recording) into items with nutrition. Nothing is saved: the app
      * shows them, the eater corrects them, and the app creates the MealLog. 60 a day per person.
      */
     QuickLogResult: a.customType({
       items: a.ref('MealItem').required().array().required(),
       mealType: a.ref('MealType'), // only when the text says ("for lunch")
+      daysAgo: a.integer(), // only when the text says ("yesterday" is 1)
     }),
     parseQuickLog: a
       .query()
-      .arguments({ text: a.string().required() })
+      .arguments({ text: a.string(), s3Key: a.string() })
       .returns(a.ref('QuickLogResult'))
       .authorization((allow) => [allow.authenticated()])
       .handler(a.handler.function(quickLog)),

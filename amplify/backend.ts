@@ -177,6 +177,8 @@ backend.quickLog.addEnvironment('AI_PROVIDER', 'gemini');
 backend.quickLog.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
 backend.quickLog.addEnvironment('USAGE_TABLE', usageTable.tableName);
 usageTable.grantReadWriteData(backend.quickLog.resources.lambda);
+bucket.grantRead(backend.quickLog.resources.lambda, 'imports/*'); // spoken meals
+backend.quickLog.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
 backend.quickLog.resources.lambda.addToRolePolicy(
   new PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: ['*'] }),
 );

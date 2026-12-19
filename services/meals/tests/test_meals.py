@@ -1,6 +1,8 @@
 """Quick meal text and the daily totals aggregator, with no AWS and no AI."""
 
+import io
 import json
+import re
 
 import pytest
 
@@ -14,8 +16,11 @@ def index():
     return FoodIndex.load()
 
 
-def ai(*items, meal=None):
-    return FakeLlm(default={"items": list(items), "meal": meal})
+NOT_FOOD = "|".join(re.escape(m) for m in quick.NOT_FOOD)
+
+
+def ai(*items, **more):
+    return FakeLlm(default={"items": list(items), **more})
 
 
 def food(name, grams, kcal=120, qty=1, unit="KATORI", lookup=None, **per):
@@ -51,17 +56,76 @@ def test_known_foods_keep_the_tables_numbers_inside_an_ai_answer(index):
 
 
 def test_impossible_answers_are_dropped(index):
-    bad = [food("Dal", 90000), food("Ghee", 10, 5000), food("Roti", 40, 200, carbsG=300), food("", 10)]
+    bad = [food("Ghee", 10, 5000), food("Roti", 40, 200, carbsG=300), food("", 10)]
     out = quick.parse("thali", index, ai(*bad, food("Sabzi", 150)))
     assert [i["name"] for i in out["items"]] == ["Sabzi"]
-    with pytest.raises(ValueError, match="couldn't find any food"):
+    with pytest.raises(ValueError, match=NOT_FOOD):
         quick.parse("asdf qwer", index, ai())
 
 
-@pytest.mark.parametrize("text,why", [("  ", "Type what you ate"), ("x" * 501, "one meal at a time")])
+@pytest.mark.parametrize("text,meal,days", [
+    ("I had 2 rotis in dinner", "DINNER", None), ("2 rotis for lunch yesterday", "LUNCH", 1),
+    ("For breakfast, I ate 2 rotis today.", "BREAKFAST", 0), ("Last night we had 2 rotis", None, 1),
+    ("had 2 rotis day before yesterday as a snack", "SNACK", 2), ("2 rotis", None, None),
+])
+def test_the_meal_and_day_around_the_food_are_read_without_ai(index, text, meal, days):
+    out = quick.parse(text, index, NoAi())
+    assert [(i["name"], i["quantity"]) for i in out["items"]] == [("Rotis", 2)]
+    assert (out["mealType"], out["daysAgo"]) == (meal, days)
+
+
+def test_a_whole_sentence_keeps_the_meal_it_names(index):
+    out = quick.parse("I had 2 rotis and 1 katori daal in dinner", index,
+                      ai(food("Rotis", 80, qty=2, unit="PIECE", lookup="roti"), food("Daal", 150), meal=None, daysAgo=None))
+    assert [(i["name"], i["quantity"], i["unit"]) for i in out["items"]] == [("Rotis", 2, "PIECE"), ("Daal", 1, "KATORI")]
+    assert (out["mealType"], out["daysAgo"]) == ("DINNER", None)
+    assert quick.parse("kal raat dal", index, ai(food("Dal", 150), meal="DINNER", daysAgo=1))["daysAgo"] == 1
+    assert quick.parse("dal", index, ai(food("Dal", 150), daysAgo=-3))["daysAgo"] is None
+
+
+@pytest.mark.parametrize("problem,why", [("NOT_FOOD", NOT_FOOD), ("UNCLEAR", "real name"),
+                                         ("NOT_EATEN", "once you've eaten"), ("MANY_MEALS", "One meal at a time")])
+def test_the_reason_nothing_was_read_is_said(index, problem, why):
+    with pytest.raises(ValueError, match=why):
+        quick.parse("what is the weather", index, ai(problem=problem))
+
+
+def test_huge_amounts_are_refused_not_left_out(index):
+    for text, llm in [("500 rotis", NoAi()), ("dal and sabzi", ai(food("Sabzi", 150), food("Dal", 90000)))]:
+        with pytest.raises(ValueError, match="Check that number"):
+            quick.parse(text, index, llm)
+
+
+@pytest.mark.parametrize("text,why", [("  ", NOT_FOOD), ("x" * 501, "a novel"),
+                                      ("12345 !!", NOT_FOOD),
+                                      ("2 rotis for lunch and 1 banana for dinner", "One meal at a time")])
 def test_bad_text_is_refused_before_the_ai(index, text, why):
     with pytest.raises(ValueError, match=why):
         quick.parse(text, index, NoAi())
+
+
+def test_a_recording_is_read_in_one_call(index, monkeypatch):
+    class S3:
+        def client(self, _):
+            return self
+
+        def get_object(self, **kw):
+            return {"ContentLength": 3, "Body": io.BytesIO(b"abc")}
+
+    monkeypatch.setattr(handler, "boto3", S3())
+    monkeypatch.setenv("IMPORT_BUCKET", "b")
+    audio = handler.recording("imports/me/a.webm")
+    assert (audio["kind"], audio["mime"], audio["data"]) == ("audio", "audio/webm", b"abc")
+    with pytest.raises(ValueError, match="couldn't open"):
+        handler.recording("recipe-photos/me/a.jpg")
+    llm = ai(food("Dal", 150), heard="I had one katori dal in dinner yesterday")
+    out = quick.listen(audio, index, llm)
+    assert (out["items"][0]["name"], out["mealType"], out["daysAgo"]) == ("Dal", "DINNER", 1)
+    assert llm.media == [[audio]]
+    with pytest.raises(ValueError, match="silence"):
+        quick.listen(audio, index, ai(heard=""))
+    with pytest.raises(ValueError, match=NOT_FOOD):
+        quick.listen(audio, index, ai(heard="hello hello", problem="NOT_FOOD"))
 
 
 def test_resolver_counts_use_and_hides_ai_errors(monkeypatch):
