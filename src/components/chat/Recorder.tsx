@@ -21,6 +21,15 @@ export type RecorderState = { ms: number; on: boolean; done: boolean };
 
 const MAX_MS = 5 * 60 * 1000;
 const PRESET = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+/** Always says playsInSilentMode: left out, it counts as off, and play does nothing while the phone is on silent or vibrate. */
+const audioMode = (allowsRecording: boolean) => ({ allowsRecording, playsInSilentMode: true });
+/**
+ * During a phone call Android gives the microphone to the call and the recording is pure silence, with no error. Even a
+ * quiet room is louder than this reading. No reading at all (the meter starts a moment later) says nothing either way.
+ */
+const isSound = (db: number | undefined) => db != null && db > -160;
+const QUIET_TICKS = 20; // two seconds
+const CANT_HEAR = 'I can’t hear anything. If you’re on a call, end it, then record again.';
 
 /**
  * WhatsApp's recorder, in place of the composer. It starts recording as soon as it mounts (the user just tapped the mic):
@@ -49,6 +58,9 @@ export function VoiceRecorder({
   const [paused, setPaused] = useState(false);
   const blink = useState(() => new Animated.Value(1))[0];
   const started = useRef(false);
+  const quiet = useRef(0); // readings in a row with no sound at all
+  const silent = useRef(0); // silent readings in all
+  const heard = useRef(false);
   const still = useReducedMotion();
 
   useEffect(() => {
@@ -61,7 +73,7 @@ export function VoiceRecorder({
         onCancel();
         return;
       }
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAudioModeAsync(audioMode(true));
       await recorder.prepareToRecordAsync();
       if (!alive) return;
       recorder.record();
@@ -78,16 +90,30 @@ export function VoiceRecorder({
       alive = false;
       a.stop();
       if (started.current && recorder.isRecording) void recorder.stop().catch(() => {});
-      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
+      void setAudioModeAsync(audioMode(false)).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Each reading holds the sound since the last one, whoever took it, so this hook's readings count as well.
+  useEffect(() => {
+    if (!st.isRecording || !isSound(st.metering)) return;
+    quiet.current = 0;
+    heard.current = true;
+  }, [st]);
 
   // Sample the input level ten times a second for the waveform.
   useEffect(() => {
     const t = setInterval(() => {
       const s = recorder.getStatus();
       if (!s.isRecording) return;
+      if (isSound(s.metering)) {
+        quiet.current = 0;
+        heard.current = true;
+      } else if (s.metering != null) {
+        silent.current += 1;
+        if (++quiet.current === QUIET_TICKS) toast({ kind: 'error', message: CANT_HEAR });
+      }
       taken.current.push(toLevel(s.metering));
       setLevels(taken.current.slice(-40));
       if (s.durationMillis >= maxMs) void stop(); // stop only uses the recorder, refs and setters, so this first-render copy is fine
@@ -105,11 +131,15 @@ export function VoiceRecorder({
   async function stop() {
     const ms = recorder.getStatus().durationMillis;
     await recorder.stop();
-    await setAudioModeAsync({ allowsRecording: false });
+    await setAudioModeAsync(audioMode(false));
     started.current = false;
     if (!recorder.uri) return onCancel();
     if (ms < 1000) {
       toast('That was too short. Try again and speak a little longer.');
+      return onCancel();
+    }
+    if (!heard.current && silent.current > 0) {
+      toast({ kind: 'error', message: CANT_HEAR });
       return onCancel();
     }
     setTake({ uri: recorder.uri, ms, levels: [...taken.current] });

@@ -1,9 +1,9 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { Mic, Pause, Play } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { Text } from '@/components/ui';
+import { Text, toast } from '@/components/ui';
 import { colors, ICON_STROKE, spacing } from '@/theme/tokens';
 
 const BARS = 32;
@@ -71,9 +71,21 @@ export function VoiceNote({ uri, ms, levels, badge = true, fill, dark }: {
     }
   }, [st.didJustFinish, player]);
 
+  // The system refuses to play during a phone call, without an error: say so when a loaded note hasn't started.
+  const check = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(check.current), []);
+  useEffect(() => {
+    if (st.playing) clearTimeout(check.current);
+  }, [st.playing]);
+
   const toggle = () => {
-    if (st.playing) player.pause();
-    else player.play();
+    clearTimeout(check.current);
+    if (st.playing) return player.pause();
+    player.play();
+    check.current = setTimeout(() => {
+      if (player.isLoaded && !player.playing)
+        toast({ kind: 'error', message: 'Can’t play this right now. If you’re on a call, try again when it ends.' });
+    }, 700);
   };
 
   return (
