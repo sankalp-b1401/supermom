@@ -115,7 +115,8 @@ const schema = a
     }),
 
     Unit: a.enum([
-      'G', 'KG', 'ML', 'L', 'TSP', 'TBSP', 'CUP', 'PIECE', 'PIECE_SMALL', 'PIECE_MEDIUM', 'PIECE_LARGE',
+      'G', 'KG', 'ML', 'L', 'TSP', 'TBSP', 'CUP', 'KATORI', 'PIECE', 'PIECE_SMALL', 'PIECE_MEDIUM',
+      'PIECE_LARGE',
       'PINCH', 'HANDFUL', 'BUNCH', 'CLOVE', 'INCH', 'SLICE', 'PACKET', 'TO_TASTE',
     ]),
     /** One ingredient line, as written and normalised ("2 medium onions, finely chopped"). */
@@ -138,7 +139,7 @@ const schema = a
     RecipeStep: a.customType({
       order: a.integer().required(),
       text: a.string().required(),
-      durationMin: a.integer(),
+      durationMin: a.float(), // 30 seconds is 0.5. An import sets it only when the source gives a time
       resource: a.ref('Resource'),
       handsOn: a.boolean(), // needs the cook's attention
       dependsOn: a.integer().array(), // orders of steps that must finish first
@@ -228,6 +229,9 @@ const schema = a
         agentMessage: a.string(),
         agentTurn: a.integer(),
         quickReplies: a.string().array(),
+        // What is missing, as a form to fill in: [{id, kind: 'amount' | 'servings' | 'text', label, quantity?, unit?, text?}],
+        // with Supermom's estimates as the starting values. Null when the question needs an answer in words.
+        agentForm: a.json(),
         executionArn: a.string(),
         ttl: a.integer(), // epoch seconds; DynamoDB deletes the job after this
         createdAt: a.datetime(),
@@ -265,6 +269,7 @@ const schema = a
         turn: a.integer().required(),
         text: a.string(),
         s3Key: a.string(),
+        values: a.json(), // the form, filled in: [{id, text, quantity?, unit?} | {id, blank: true}]
       })
       .returns(a.ref('ImportJob'))
       .authorization((allow) => [allow.authenticated()])

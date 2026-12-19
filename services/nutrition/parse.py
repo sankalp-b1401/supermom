@@ -20,7 +20,7 @@ WORD_NUMBERS = {
     "sawa": 1.25, "paav": 0.25, "pav": 0.25,
 }
 
-# Unit words → Unit enum (plus KATORI/GLASS/BOWL, which only live in householdMeasures). Longest first.
+# Unit words → Unit enum (plus GLASS/BOWL, which only live in householdMeasures). Longest first.
 UNIT_WORDS: list[tuple[str, str]] = [
     (r"tablespoons?|tbsps?|tbls?|tbs|table ?spoons?|bada chammach", "TBSP"),
     (r"teaspoons?|tsps?|tea ?spoons?|chhota chammach|chammach", "TSP"),

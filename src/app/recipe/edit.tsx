@@ -40,8 +40,10 @@ import {
   COURSES,
   createRecipe,
   deleteRecipe,
+  formatMinutes,
   getRecipe,
   parseIngredient,
+  parseMinutes,
   updateRecipe,
   type IngredientLine,
   type Recipe,
@@ -135,7 +137,7 @@ export default function RecipeFormScreen() {
             ? st.map((s) => ({
                 key: key(),
                 text: s.text,
-                minutes: s.durationMin ? String(s.durationMin) : "",
+                minutes: formatMinutes(s.durationMin) ?? "",
               }))
             : [{ key: key(), text: "", minutes: "" }],
         );
@@ -200,6 +202,11 @@ export default function RecipeFormScreen() {
     if (!title.trim()) next.title = "Give the dish a name.";
     if (!lines.length) next.ingredients = "Add at least one ingredient.";
     if (!stepList.length) next.steps = "Add at least one step.";
+    const unread = steps.findIndex(
+      (s) => s.text.trim() && parseMinutes(s.minutes) === undefined,
+    );
+    if (unread >= 0)
+      next.steps = `Write step ${unread + 1}’s time like 5 min or 30 sec.`;
     setErrors(next);
     if (Object.keys(next).length) {
       const first: Tab = next.title
@@ -247,7 +254,7 @@ export default function RecipeFormScreen() {
           ...(old ?? {}),
           order: i + 1,
           text,
-          durationMin: toInt(s.minutes) ?? old?.durationMin ?? null,
+          durationMin: parseMinutes(s.minutes) ?? null,
         };
       }),
       tags: [
@@ -628,8 +635,8 @@ export default function RecipeFormScreen() {
                   >
                     <View style={{ width: 150 }}>
                       <Input
-                        label="Minutes"
-                        accessibilityLabel={`Minutes for step ${i + 1}`}
+                        label="Time"
+                        accessibilityLabel={`Time for step ${i + 1}`}
                         value={st.minutes}
                         onChangeText={(minutes) =>
                           setSteps((list) =>
@@ -638,8 +645,8 @@ export default function RecipeFormScreen() {
                             ),
                           )
                         }
-                        placeholder="Optional"
-                        keyboardType="number-pad"
+                        placeholder="5 min or 30 sec"
+                        autoCapitalize="none"
                       />
                     </View>
                     {steps.length > 1 && (

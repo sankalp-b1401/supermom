@@ -17,9 +17,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from services.importer.sources import Content, SourceError
-from services.recipe_agent import prompt, reading
+from services.recipe_agent import prompt, reading, wording
 from services.recipe_agent.session import Session
-from services.recipe_agent.tools import END_TOOLS, Outcome, RecipeTools, strands_tools
+from services.recipe_agent.tools import END_TOOLS, STOPPING, Outcome, RecipeTools, strands_tools, use_form
 from services.shared.llm import LlmClient, LlmError, Media
 
 log = logging.getLogger("recipe_agent")
@@ -126,7 +126,7 @@ def _end_for_agent(t: RecipeTools) -> None:
     labels = [g["label"][0].lower() + g["label"][1:] for g in gaps]
     listed = labels[0] if len(labels) == 1 else f"{', '.join(labels[:-1])} and {labels[-1]}"
     t.outcome = None
-    t.ask_cook(message=f"I still need a few things for this recipe: {listed}. Could you tell me?")
+    t._ask(f"I still need a few things for this recipe: {listed}. Could you tell me?", invalid=False)
 
 
 def _cap_replies(t: RecipeTools) -> None:
@@ -146,17 +146,28 @@ def _cap_replies(t: RecipeTools) -> None:
 
 
 def run(session: Session, *, client: LlmClient, load: Callable[[], Content], reply: str | None = None,
-        reply_audio: Media | None = None,
+        reply_audio: Media | None = None, values: list | None = None,
         progress: Callable[[str, str], None] = lambda status, text: None) -> TurnResult:
-    """One turn: the first (no reply) or an answer from the cook. Changes `session` in place.
+    """One turn: the first (no reply) or an answer from the cook, in words or as the filled-in form (`values`). Changes `session` in place.
     Raises SourceError (a message for the cook) or LlmError (worth one retry)."""
     started = time.monotonic()
     usage: dict = {}
     t = RecipeTools(session, client=client, load=load, progress=progress)
-    if t.replying:
+    if t.replying and values:
+        details = use_form(session, values)
+        session.say("cook", "(filled in the form)")
+        if not details and not session.gaps():  # everything is settled: nothing for the AI to do
+            t.call("finish", {})
+            return TurnResult(t.outcome, session, {"turn": session.turn, "outcome": "finish", "open": [], "form": True,
+                                                   "tools": t.trace, "ms": int((time.monotonic() - started) * 1000)})
+        text = prompt.form(session, details)
+    elif t.replying:
         if reply_audio is not None:
             heard = reading.transcribe_reply(client, reply_audio)
             reply = "\n".join(x for x in ((reply or "").strip(), heard) if x) or NOTHING_HEARD
+        if not session.draft["steps"] and len((reply or "").split()) >= 8:  # only now do they give the recipe itself
+            session.language = wording.language(reply)
+        t.may_stop = bool(STOPPING.search(reply or ""))
         text = prompt.reply(session, (reply or "").strip()[:2000])
         session.say("cook", reply or "")
     else:

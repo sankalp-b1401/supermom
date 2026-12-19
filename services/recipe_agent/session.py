@@ -24,12 +24,14 @@ class Session:
     turn: int = 0  # messages the agent has sent that wait for the cook
     notes: str = ""  # what the source says, as read by read_source
     meta: dict = field(default_factory=dict)  # title, creator, url of the source
+    language: str = "English"  # the input's, and so the recipe's (wording.language)
+    amounts: list[dict] = field(default_factory=list)  # each ingredient's amount as read a second time
     draft: dict | None = None
     asked: dict[str, int] = field(default_factory=dict)  # gap id → how many replies about it weren't usable
     blank: dict[str, str] = field(default_factory=dict)  # gap id → label: the cook said to leave it blank
     resolved: list[str] = field(default_factory=list)  # "other:" gaps the cook's answer settled
     confirmed: dict = field(default_factory=dict)  # "check:" gap id → the value the cook confirmed
-    offered: dict[str, dict] = field(default_factory=dict)  # gap id → the estimate the cook was offered
+    offered: dict[str, dict] = field(default_factory=dict)  # gap id → the estimate shown to the cook
     chat: list[dict] = field(default_factory=list)  # [{"role": "cook" | "supermom", "text"}]
 
     def gaps(self) -> list[dict]:

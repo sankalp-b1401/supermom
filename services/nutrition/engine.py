@@ -30,9 +30,9 @@ from services.shared.nutrients import ALL, MACROS, MICROS
 
 log = logging.getLogger(__name__)
 
-UNIT_ENUM = {"G", "KG", "ML", "L", "TSP", "TBSP", "CUP", "PIECE", "PIECE_SMALL", "PIECE_MEDIUM", "PIECE_LARGE",
+UNIT_ENUM = {"G", "KG", "ML", "L", "TSP", "TBSP", "CUP", "KATORI", "PIECE", "PIECE_SMALL", "PIECE_MEDIUM", "PIECE_LARGE",
              "PINCH", "HANDFUL", "BUNCH", "CLOVE", "INCH", "SLICE", "PACKET", "TO_TASTE"}
-AI_UNITS = sorted(UNIT_ENUM | {"KATORI", "BOWL", "GLASS", "SPRIG", "PLATE"})
+AI_UNITS = sorted(UNIT_ENUM | {"BOWL", "GLASS", "SPRIG", "PLATE"})
 DIET_FLAGS = ["VEGETARIAN", "VEGAN", "EGG", "GLUTEN_FREE", "DAIRY_FREE", "JAIN", "NUT_FREE"]
 MATCH_TRUST = {"EXACT": 1.0, "ALIAS": 1.0, "FUZZY": 0.9, "SEMANTIC": 0.85}
 FRYING_ABSORBED = 0.15
@@ -325,5 +325,5 @@ class NutritionEngine:
     def _line_out(r: LineResult) -> dict:
         d = asdict(r)
         d.pop("per100g")
-        d["unit"] = r.unit if r.unit in UNIT_ENUM else None  # KATORI etc. live only in grams
+        d["unit"] = r.unit if r.unit in UNIT_ENUM else None  # BOWL etc. live only in grams
         return d

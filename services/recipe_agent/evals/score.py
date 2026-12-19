@@ -120,7 +120,9 @@ class Agent:
 
         out = agent.run(self.s, client=self.client, load=lambda: Content(text=self.text), reply=reply)
         used = [t["tool"] for t in out.trace["tools"] if t["ok"]]
-        return {"kind": out.outcome.kind, "message": out.outcome.message, "invalid": "reply_invalid" in used,
+        # The cook reads the message and the form under it.
+        message = " ".join([out.outcome.message, *(r["label"] for r in out.outcome.form or [])])
+        return {"kind": out.outcome.kind, "message": message, "invalid": "reply_invalid" in used,
                 "trace": out.trace}
 
     def reply(self, text: str) -> dict:

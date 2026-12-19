@@ -10,7 +10,7 @@ from __future__ import annotations
 from services.shared.llm import LlmClient, Media
 
 RESOURCES = ["BURNER", "OVEN", "PRESSURE_COOKER", "PARAAT", "MICROWAVE", "NONE"]
-UNITS = ["G", "KG", "ML", "L", "TSP", "TBSP", "CUP", "PIECE", "PIECE_SMALL", "PIECE_MEDIUM", "PIECE_LARGE", "PINCH",
+UNITS = ["G", "KG", "ML", "L", "TSP", "TBSP", "CUP", "KATORI", "PIECE", "PIECE_SMALL", "PIECE_MEDIUM", "PIECE_LARGE", "PINCH",
          "HANDFUL", "BUNCH", "CLOVE", "INCH", "SLICE", "PACKET", "TO_TASTE"]
 COURSES = ["Breakfast", "Lunch", "Dinner", "Snack", "Sweet", "Drink", "Side"]
 
@@ -38,7 +38,7 @@ SCHEMA = {
         }, "required": ["raw", "name"]}},
         "steps": {"type": "array", "items": {"type": "object", "properties": {
             "text": {"type": "string"},
-            "durationMin": {"type": ["integer", "null"]},
+            "durationMin": {"type": ["number", "null"], "description": "Minutes; 30 seconds is 0.5."},
             "resource": {"type": "string", "enum": RESOURCES},
             "handsOn": {"type": "boolean"},
         }, "required": ["text", "resource", "handsOn"]}},

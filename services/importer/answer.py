@@ -29,7 +29,7 @@ SCHEMA = {
                 "unit": {"type": ["string", "null"], "enum": UNITS + [None]},
             }, "required": ["index", "raw"]}},
         "steps": {"type": "array", "description": "Only steps whose time changes.", "items": {
-            "type": "object", "properties": {"index": {"type": "integer"}, "durationMin": {"type": "integer"}},
+            "type": "object", "properties": {"index": {"type": "integer"}, "durationMin": {"type": "number"}},
             "required": ["index", "durationMin"]}},
     },
     "required": ["answered", "reply"],
@@ -109,7 +109,7 @@ def apply(recipe: dict, out: dict, question: str) -> tuple[dict, bool]:
     timed = False
     for c in out.get("steps") or []:
         n, dm = c.get("index"), c.get("durationMin")
-        if isinstance(n, int) and 0 <= n < len(steps) and isinstance(dm, int) and 0 <= dm <= 24 * 60:
+        if isinstance(n, int) and 0 <= n < len(steps) and isinstance(dm, (int, float)) and 0 <= dm <= 24 * 60:
             steps[n]["durationMin"] = dm
             timed = True
     if timed:

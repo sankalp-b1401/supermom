@@ -11,7 +11,7 @@ import { mmss } from '@/components/chat/VoiceNote';
 import { goBack, Pair } from '@/components/Page';
 import { CodeSheet } from '@/components/recipes/CodeSheet';
 import { Dish } from '@/components/recipes/Dish';
-import { ImportPage, Listening, MAX_PHOTOS, PhotoPages, Progress, type Photo } from '@/components/recipes/ImportParts';
+import { GapForm, ImportPage, Listening, MAX_PHOTOS, PhotoPages, Progress, type Photo } from '@/components/recipes/ImportParts';
 import { MethodTiles, useMethods, type Method } from '@/components/recipes/Methods';
 import {
   Art,
@@ -34,6 +34,7 @@ import {
   answerDraft,
   findLink,
   getImportJob,
+  formRows,
   isDuplicate,
   isImportMode,
   isYouTube,
@@ -45,6 +46,7 @@ import {
   type ImportJob,
   type ImportKind,
   type ImportMode,
+  type FormValue,
 } from '@/lib/imports';
 import { deleteRecipePhoto, pickRecipePhoto, uploadRecipePhoto } from '@/lib/recipe-photos';
 import {
@@ -52,6 +54,7 @@ import {
   deleteRecipe,
   fetchRecipe,
   formatMinutes,
+  prettyFractions,
   refreshNutrition,
   totalTime,
   updateRecipe,
@@ -222,7 +225,7 @@ export default function ImportRecipeScreen() {
                 if (j.agentTurn != null) {
                   // The assistant has asked everything already; missingFields is what the cook left blank.
                   setTurn(j.agentTurn);
-                  setNote(j.agentTurn > 0 ? (j.agentMessage ?? null) : null);
+                  setNote(j.agentMessage ?? null);
                   askNext([]);
                 } else askNext(clean(r.missingFields));
               })
@@ -236,7 +239,8 @@ export default function ImportRecipeScreen() {
           } else if (j.status === 'NOT_A_RECIPE' || j.status === 'FAILED') {
             stopWatch.current?.();
             fail(
-              j.status === 'NOT_A_RECIPE' ? 'No recipe found' : FAILED[from],
+              // Once the assistant has asked something, the only way to end here is the cook calling it off.
+              j.status === 'FAILED' ? FAILED[from] : answered != null ? 'Stopped' : 'No recipe found',
               j.error || j.progressMessage || 'Try again, or choose another way to add the recipe.',
             );
           }
@@ -302,7 +306,8 @@ export default function ImportRecipeScreen() {
       .catch(() => {});
   }, []);
 
-  const choose = (m: Method) => {
+  /** `pages`: the photos picked so far. Pass [] right after a restart, which hasn't reached this render yet. */
+  const choose = (m: Method, pages: Photo[] = photos) => {
     if (m === 'FORM') return router.push('/recipe/edit');
     if (methods.unfinished[m]) return void methods.open(m);
     setFailure(null);
@@ -310,7 +315,7 @@ export default function ImportRecipeScreen() {
     else if (m === 'LINK') {
       setPhase('link');
       offerClipboard();
-    } else if (photos.length) setPhase('photos');
+    } else if (pages.length) setPhase('photos');
     else setSourceSheet(true);
   };
 
@@ -411,14 +416,14 @@ export default function ImportRecipeScreen() {
 
   // ───── answers ─────
   /** Replies to the assistant; what it does with the answer arrives on the job. */
-  async function reply(a: { text?: string; uri?: string }) {
+  async function reply(a: { text?: string; uri?: string; values?: FormValue[] }) {
     const id = jobId.current;
     if (!id || turn == null) return;
     setBusy(true);
     setNote(null);
     try {
       const s3Key = a.uri ? (await uploadForImport([recordingFile(a.uri)]))[0] : undefined;
-      await replyToImport({ jobId: id, turn, text: a.text, s3Key });
+      await replyToImport({ jobId: id, turn, text: a.text, s3Key, values: a.values });
     } catch (e) {
       // It may have arrived even though the answer to us didn't.
       const j = await getImportJob(id).catch(() => null);
@@ -716,7 +721,9 @@ export default function ImportRecipeScreen() {
       );
       break;
     case 'questions': {
-      const quick = turn != null ? clean(job?.quickReplies) : [];
+      const rows = turn != null ? formRows(job?.agentForm) : [];
+      const quick = turn != null && !rows.length ? clean(job?.quickReplies) : [];
+      const typing = !!draft.trim();
       view = (
         <ImportPage
           {...page}
@@ -725,19 +732,25 @@ export default function ImportRecipeScreen() {
           footer={
             recording ? (
               recorder
-            ) : (
+            ) : rows.length && !typing ? undefined : (
               <>
                 <Button title="Continue" icon={ArrowRight} fullWidth loading={busy} disabled={!draft.trim() && !choice} onPress={sendAnswer} />
                 {turn == null && <Link title="Skip this one" disabled={busy} onPress={skip} />}
               </>
             )
           }>
-          <Dish title={recipe?.title ?? ''} imageKey={recipe?.imageKey} size={138} style={{ alignSelf: 'center' }} />
+          {rows.length ? (
+            <GapForm key={turn} rows={rows} busy={busy} onSubmit={(values) => void reply({ values })} />
+          ) : (
+            <Dish title={recipe?.title ?? ''} imageKey={recipe?.imageKey} size={138} style={{ alignSelf: 'center' }} />
+          )}
+          {!rows.length && (
           <Text color="muted" align="center">
             {recipe
               ? `${questions.length === 1 ? 'One missing detail' : `${questions.length} missing details`} for ${lowerFirst(recipe.title)}.`
               : 'The recipe doesn’t say. A rough answer is fine.'}
           </Text>
+          )}
           {note && <Notice>{note}</Notice>}
           {quick.length > 0 && (
             <Chips style={{ justifyContent: 'center' }}>
@@ -757,14 +770,14 @@ export default function ImportRecipeScreen() {
             </Chips>
           )}
           <Input
-            label={quick.length ? 'Or say it your way' : 'Your answer'}
+            label={quick.length || rows.length ? 'Or say it your way' : 'Your answer'}
             value={draft}
             onChangeText={(t) => {
               setDraft(t);
               setChoice(null);
             }}
             editable={!busy}
-            placeholder="e.g. 3 tablespoons"
+            placeholder={rows.length ? 'e.g. 3 tbsp oil, for 4 people' : 'e.g. 3 tablespoons'}
             multiline
             style={{ minHeight: 48, paddingTop: 14 }}
             right={
@@ -830,7 +843,7 @@ export default function ImportRecipeScreen() {
           )}
           <Disclosure title={`${lines.length} ingredient${lines.length === 1 ? '' : 's'}`}>
             {lines.map((l, i) => (
-              <Text key={i}>{l.raw}</Text>
+              <Text key={i}>{prettyFractions(l.raw)}</Text>
             ))}
           </Disclosure>
           <Disclosure title={`${steps.length} step${steps.length === 1 ? '' : 's'}`}>
@@ -887,11 +900,26 @@ export default function ImportRecipeScreen() {
           <Text color="muted" align="center">
             {failure.message}
           </Text>
-          {failure.retry && <Button title="Try again" fullWidth onPress={failure.retry} />}
+          {failure.retry ? (
+            <Button title="Try again" fullWidth onPress={failure.retry} />
+          ) : (
+            failure.title !== 'Stopped' &&
+            (source === 'photos' || source === 'voice') && (
+              <Button
+                title={source === 'voice' ? 'Record again' : 'Try another photo'}
+                icon={source === 'voice' ? Mic : Camera}
+                fullWidth
+                onPress={() => {
+                  restart();
+                  choose(source === 'voice' ? 'VOICE' : 'IMAGE', []);
+                }}
+              />
+            )
+          )}
           <MethodTiles
             onPick={(m) => {
               restart();
-              choose(m);
+              choose(m, []);
             }}
             unfinished={methods.unfinished}
           />
@@ -980,5 +1008,5 @@ export default function ImportRecipeScreen() {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  place: { overflow: 'hidden', borderRadius: radii.panel, alignItems: 'center', paddingVertical: 26, marginHorizontal: 10, gap: 6 },
+  place: { overflow: 'hidden', borderRadius: radii.panel, alignItems: 'center', paddingVertical: 26, gap: 6 },
 });

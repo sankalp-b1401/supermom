@@ -249,7 +249,8 @@ const UNIT_WORDS: [RegExp, Unit][] = [
   [/^(l|lit(?:re|er)s?|ltrs?)\b/i, 'L'],
   [/^(tbsps?|tablespoons?|tbs|tb)\b/i, 'TBSP'],
   [/^(tsps?|teaspoons?|ts)\b/i, 'TSP'],
-  [/^(cups?|katori|katoris|glass(?:es)?)\b/i, 'CUP'],
+  [/^(katoris?)\b/i, 'KATORI'],
+  [/^(cups?|glass(?:es)?)\b/i, 'CUP'],
   [/^(pinch(?:es)?|chutki)\b/i, 'PINCH'],
   [/^(handfuls?|mutthi)\b/i, 'HANDFUL'],
   [/^(bunch(?:es)?)\b/i, 'BUNCH'],
@@ -343,15 +344,25 @@ function stepFor(unit: Unit | null | undefined, q: number) {
     case 'INCH':
       return 0.5;
     default:
-      return 0.25; // tsp, tbsp, cup, kg, L
+      return 0.25; // kg, L
   }
 }
 
 const FRACTION_CHARS: [number, string][] = [
+  [0.125, '⅛'],
   [0.25, '¼'],
+  [1 / 3, '⅓'],
   [0.5, '½'],
+  [2 / 3, '⅔'],
   [0.75, '¾'],
 ];
+
+/** "1 1/2 cups" → "1½ cups", for lines saved before imports did this. */
+export const prettyFractions = (s: string) =>
+  s.replace(/(?<![\d/.])(?:(\d{1,2})[ -]+)?(\d)\/(\d)(?![\d/])/g, (all, whole: string | undefined, a: string, b: string) => {
+    const ch = FRACTION_CHARS.find(([v]) => +b > 1 && Math.abs(+a / +b - v) < 0.001)?.[1];
+    return ch ? `${whole ?? ''}${ch}` : all;
+  });
 
 /** 1.5 → "1½", 0.25 → "¼", 250 → "250". */
 export function formatQuantity(q: number) {
@@ -371,6 +382,7 @@ const UNIT_LABEL: Record<Unit, [string, string]> = {
   TSP: ['tsp', 'tsp'],
   TBSP: ['tbsp', 'tbsp'],
   CUP: ['cup', 'cups'],
+  KATORI: ['katori', 'katori'],
   PIECE: ['', ''],
   PIECE_SMALL: ['small', 'small'],
   PIECE_MEDIUM: ['medium', 'medium'],
@@ -385,14 +397,30 @@ const UNIT_LABEL: Record<Unit, [string, string]> = {
   TO_TASTE: ['', ''],
 };
 
+/** Cups and spoons go to the nearest mark on a measuring set; the rest to their step. */
+function roundFor(unit: Unit, q: number) {
+  if (unit === 'CUP' || unit === 'KATORI' || unit === 'TBSP' || unit === 'TSP') {
+    const whole = Math.floor(q);
+    const marks = [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1];
+    const part = marks.reduce((best, m) => (Math.abs(q - whole - m) < Math.abs(q - whole - best) ? m : best));
+    return Math.max(unit === 'TSP' ? 0.125 : 0.25, whole + part);
+  }
+  const step = stepFor(unit, q);
+  return Math.max(step, Math.round(q / step) * step);
+}
+
+/** "2 medium", "½ cup", "4": an amount on its own, as the estimates form shows it. */
+export function amountText(quantity: number, unit?: Unit | null) {
+  return [formatQuantity(quantity), unit && UNIT_LABEL[unit][quantity > 1 ? 1 : 0]].filter(Boolean).join(' ');
+}
+
 /**
  * The ingredient as it should read at `factor` × the original servings. At ×1 it's the user's own text.
  * Lines without a readable quantity (and "to taste") stay as written.
  */
 export function scaledIngredient(line: IngredientLine, factor: number) {
-  if (factor === 1 || line.quantity == null || !line.unit || line.unit === 'TO_TASTE') return line.raw;
-  const step = stepFor(line.unit, line.quantity * factor);
-  const q = Math.max(step, Math.round((line.quantity * factor) / step) * step);
+  if (factor === 1 || line.quantity == null || !line.unit || line.unit === 'TO_TASTE') return prettyFractions(line.raw);
+  const q = roundFor(line.unit, line.quantity * factor);
   const [one, many] = UNIT_LABEL[line.unit];
   const label = q > 1 ? many : one;
   const plural = (line.quantity ?? 0) > 1;
@@ -402,20 +430,36 @@ export function scaledIngredient(line: IngredientLine, factor: number) {
 
 // ───────────────────────── derived fields ─────────────────────────
 
-/** Total time: as set, else prep + cook, else the sum of step durations (plan F2). */
+/** Total time: as set, else prep + cook, else the sum of the steps if every one has a time (a part of it would mislead). */
 export function totalTime(r: Pick<Recipe, 'totalTimeMin' | 'prepTimeMin' | 'cookTimeMin' | 'steps'>) {
   if (r.totalTimeMin) return r.totalTimeMin;
   if (r.prepTimeMin || r.cookTimeMin) return (r.prepTimeMin ?? 0) + (r.cookTimeMin ?? 0);
-  const fromSteps = (r.steps ?? []).reduce((s, st) => s + (st?.durationMin ?? 0), 0);
-  return fromSteps || null;
+  const steps = (r.steps ?? []).filter((s) => !!s);
+  if (!steps.every((s) => s.durationMin)) return null;
+  return Math.ceil(steps.reduce((sum, s) => sum + (s.durationMin ?? 0), 0)) || null;
 }
 
 export function formatMinutes(min: number | null | undefined) {
   if (!min) return null;
-  if (min < 60) return `${min} min`;
+  const sec = Math.round((min % 1) * 60);
+  if (min < 1) return `${sec} sec`;
+  if (min < 60) return sec ? `${Math.floor(min)} min ${sec} sec` : `${min} min`;
   const h = Math.floor(min / 60);
-  const m = min % 60;
+  const m = Math.round(min % 60);
   return m ? `${h} hr ${m} min` : `${h} hr`;
+}
+
+/** "5", "5 min", "30 sec", "1 hr 10 min" → minutes. Null when empty, undefined when it can't be read. */
+export function parseMinutes(text: string): number | null | undefined {
+  const t = text.trim().toLowerCase();
+  if (!t) return null;
+  if (/^\d+(\.\d+)?$/.test(t)) return +t || null;
+  let total = 0;
+  const rest = t.replace(/(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g, (_, n: string, unit: string) => {
+    total += +n * (unit[0] === 'h' ? 60 : unit[0] === 's' ? 1 / 60 : 1);
+    return '';
+  });
+  return total && !/[a-z\d]/.test(rest) ? Math.round(total * 100) / 100 : undefined;
 }
 
 export function scaleFacts(f: NutritionFacts | null | undefined, factor: number): NutritionFacts | null {

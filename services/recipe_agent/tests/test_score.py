@@ -20,7 +20,8 @@ CASE = next(c for c in CASES if c["id"] == "gap-servings")
 def test_agent_case_passes_and_fails_where_it_should(monkeypatch):
     m = ScriptedModel([
         [("read_source", {})], [("save_draft", {**DRAFT, "otherGaps": []})],
-        [("ask_cook", {"message": "How many people does it serve? And how much salt?"})],
+        [("ask_cook", {"message": "How many people does it serve? And how much salt?",
+                           "estimates": [{"id": "servings", "quantity": 4}]})],
         [("update_draft", {"servings": 4}), ("finish", {})]])
     monkeypatch.setattr(agent, "build_model", lambda forced=True: m)
     checks, _ = score.play(score.Agent(FakeLlm(default={})), CASE)

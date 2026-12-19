@@ -5,7 +5,9 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, useWindowDimensions,
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { Page, TopBar } from '@/components/Page';
-import { Button, Link, Rise, RoundButton, Segments, Text } from '@/components/ui';
+import { Button, Input, Link, Rise, RoundButton, Segments, Text } from '@/components/ui';
+import type { FormRow, FormValue } from '@/lib/imports';
+import { amountText, parseIngredient } from '@/lib/recipes';
 import { colors, ICON_STROKE, radii } from '@/theme/tokens';
 
 export const MAX_PHOTOS = 4;
@@ -125,6 +127,59 @@ export function Progress({ rows, at }: { rows: string[]; at: number }) {
   );
 }
 
+const startOf = (r: FormRow) => (r.kind === 'text' ? (r.text ?? '') : r.quantity ? amountText(r.quantity, r.unit) : '');
+
+/** What the recipe leaves out, one line each, starting from Supermom's estimates: change them, accept them, or clear them. */
+export function GapForm({ rows, busy, onSubmit }: { rows: FormRow[]; busy: boolean; onSubmit: (values: FormValue[]) => void }) {
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(rows.map((r) => [r.id, startOf(r)])));
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const edited = rows.some((r) => values[r.id] !== startOf(r));
+  const submit = () => {
+    const wrong: Record<string, string> = {};
+    const out = rows.map((r): FormValue => {
+      const text = values[r.id].trim();
+      if (!text) return { id: r.id, blank: true };
+      if (r.kind === 'text') return { id: r.id, text };
+      if (text === startOf(r)) return { id: r.id, text, quantity: r.quantity, unit: r.unit };
+      const { quantity, unit } = parseIngredient(text);
+      if (!quantity) wrong[r.id] = r.kind === 'servings' ? 'How many people?' : 'Add a number, like 2 tbsp';
+      else if (r.kind === 'servings' && (quantity % 1 || quantity > 100)) wrong[r.id] = 'A whole number up to 100';
+      return { id: r.id, text, quantity: quantity ?? undefined, unit: r.kind === 'servings' ? undefined : (unit ?? undefined) };
+    });
+    setErrors(wrong);
+    if (!Object.keys(wrong).length) onSubmit(out);
+  };
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={styles.gaps}>
+        {rows.map((r) => (
+          <View key={r.id} style={styles.gap}>
+            <Text variant="label" style={{ flex: 1 }}>
+              {r.label}
+            </Text>
+            <View style={{ width: 128 }}>
+              <Input
+                compact
+                accessibilityLabel={r.kind === 'servings' ? 'How many people it serves' : `${r.label}, amount`}
+                value={values[r.id]}
+                onChangeText={(t) => setValues((v) => ({ ...v, [r.id]: t }))}
+                error={errors[r.id]}
+                editable={!busy}
+                placeholder="Leave blank"
+                autoCapitalize="none"
+                keyboardType={r.kind === 'servings' ? 'number-pad' : 'default'}
+                selectTextOnFocus
+              />
+            </View>
+          </View>
+        ))}
+      </View>
+      <Button title={edited ? 'Use these amounts' : 'Use these estimates'} fullWidth loading={busy} onPress={submit} />
+      <Link title="Leave them all blank" disabled={busy} onPress={() => onSubmit(rows.map((r) => ({ id: r.id, blank: true })))} />
+    </View>
+  );
+}
+
 export type Photo = { uri: string; mimeType?: string | null };
 
 /** The photos about to be read, in reading order: one large, the rest to tap. */
@@ -187,6 +242,8 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', aspectRatio: 1, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   progress: { backgroundColor: colors.cream2, borderRadius: 24, paddingVertical: 20, paddingHorizontal: 26, gap: 20 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  gaps: { backgroundColor: colors.cream2, borderRadius: radii.xl, paddingLeft: 16, paddingRight: 10, paddingVertical: 8 },
+  gap: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 3 },
   large: { width: '100%', borderRadius: radii.lg, backgroundColor: colors.cream2 },
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
   strip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10 },

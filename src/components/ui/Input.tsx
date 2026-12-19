@@ -13,10 +13,12 @@ export type InputProps = TextInputProps & {
   icon?: LucideIcon;
   /** Something at the end of the field (a clear or mic button). */
   right?: ReactNode;
+  /** A lower field, for several short values in a list. */
+  compact?: boolean;
   ref?: Ref<TextInputInstance>;
 };
 
-export function Input({ label, error, hint, icon: Icon, right, style, onFocus, onBlur, ...rest }: InputProps) {
+export function Input({ label, error, hint, icon: Icon, right, compact, style, onFocus, onBlur, ...rest }: InputProps) {
   const [focused, setFocused] = useState(false);
   return (
     <View>
@@ -29,12 +31,13 @@ export function Input({ label, error, hint, icon: Icon, right, style, onFocus, o
         style={[
           styles.field,
           rest.multiline && styles.multi,
+          compact && styles.compact,
           { borderColor: error ? colors.danger : focused ? colors.maroon : colors.border },
         ]}>
         {Icon && <Icon size={19} strokeWidth={ICON_STROKE} color={colors.muted} />}
         <TextInput
           accessibilityLabel={label}
-          placeholderTextColor={colors.muted}
+          placeholderTextColor={colors.placeholder}
           selectionColor={colors.maroon}
           {...rest}
           onFocus={(e) => {
@@ -45,7 +48,7 @@ export function Input({ label, error, hint, icon: Icon, right, style, onFocus, o
             setFocused(false);
             onBlur?.(e);
           }}
-          style={textStyle(styles.input, rest.multiline && styles.multiInput, style)}
+          style={textStyle(styles.input, rest.multiline && styles.multiInput, compact && styles.compactInput, style)}
         />
         {right}
       </View>
@@ -70,6 +73,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     minHeight: 52,
   },
+  compact: { minHeight: 38, paddingHorizontal: 12, borderRadius: 12 },
+  compactInput: { paddingVertical: 6 },
   multi: { alignItems: 'flex-start' },
   input: {
     fontFamily: type.body.fontFamily,

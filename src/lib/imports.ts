@@ -1,6 +1,7 @@
 import { uploadData } from 'aws-amplify/storage';
 
 import { db, type Schema } from './data';
+import type { Unit } from './recipes';
 
 /**
  * F3 smart import, app side: upload photos or a voice note, start the import, and watch its progress.
@@ -125,13 +126,35 @@ export function watchImport(jobId: string, onChange: (job: ImportJob) => void, a
   return stop;
 }
 
+/** One thing the recipe leaves out, with Supermom's estimate (the job's agentForm). */
+export type FormRow = {
+  id: string;
+  kind: 'amount' | 'servings' | 'text';
+  label: string;
+  quantity?: number;
+  unit?: Unit;
+  text?: string;
+};
+export type FormValue = { id: string; blank?: true; text?: string; quantity?: number; unit?: Unit };
+
+/** The job's form. AWSJSON arrives parsed or as text, depending on whether it came from a read or the subscription. */
+export function formRows(raw: unknown): FormRow[] {
+  try {
+    const rows: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(rows) ? (rows as FormRow[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** The cook's reply to the add-recipe agent's question `turn` (the job's agentTurn). Then watch the job again. */
-export async function replyToImport(input: { jobId: string; turn: number; text?: string; s3Key?: string }) {
+export async function replyToImport(input: { jobId: string; turn: number; text?: string; s3Key?: string; values?: FormValue[] }) {
   const res = await db().mutations.replyToImport({
     jobId: input.jobId,
     turn: input.turn,
     text: input.text ?? null,
     s3Key: input.s3Key ?? null,
+    values: input.values ? JSON.stringify(input.values) : null,
   });
   if (!res.data) throw new Error(errText(res.errors, "Couldn't send that. Try again."));
   return res.data as ImportJob;

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { ArrowRight } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -63,7 +64,7 @@ export default function HomeScreen() {
         <Text variant="heading" accessibilityRole="header">
           Save a recipe
         </Text>
-        <Link title="All ways" label="All ways to save a recipe" onPress={() => setSaving(true)} />
+        <Link title="All ways" label="All ways to save a recipe" iconAfter={ArrowRight} onPress={() => setSaving(true)} />
       </View>
       <MethodShortcuts onPick={methods.open} unfinished={methods.unfinished} />
 

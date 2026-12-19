@@ -35,7 +35,7 @@ log = logging.getLogger()
 log.setLevel(logging.INFO)
 
 DUPLICATE_DAYS = 30
-DAILY_LIMIT = 20
+DAILY_LIMIT = 2000  # while developing; 20 for release
 JOB_TTL_DAYS = 7
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
 MAX_AUDIO_BYTES = 15 * 1024 * 1024
@@ -86,7 +86,7 @@ def gql(query: str, variables: dict) -> dict:
 
 
 JOB_FIELDS = "id ownerId sourceType status progressMessage recipeId error executionArn ttl createdAt updatedAt \
-agentMessage agentTurn quickReplies input { url text s3Keys }"
+agentMessage agentTurn quickReplies agentForm input { url text s3Keys }"
 
 
 def update_job(job_id: str, **fields) -> None:
@@ -245,13 +245,31 @@ def answer_draft(event: dict) -> dict:
 
 # ───────────── replyToImport (AppSync resolver) ─────────────
 
+def _form_values(raw) -> list[dict]:
+    """The filled-in form (AWSJSON) as plain, short values. Anything else in it is dropped."""
+    try:
+        rows = json.loads(raw) if isinstance(raw, str) else raw
+    except json.JSONDecodeError:
+        raise ValueError("That didn't come through. Try again.") from None
+    out = []
+    for r in (rows if isinstance(rows, list) else [])[:80]:
+        if not isinstance(r, dict) or not isinstance(r.get("id"), str):
+            continue
+        q = r.get("quantity")
+        out.append({"id": r["id"][:100], "text": str(r.get("text") or "")[:80], "blank": r.get("blank") is True,
+                    "quantity": q if isinstance(q, (int, float)) and not isinstance(q, bool) else None,
+                    "unit": r["unit"] if isinstance(r.get("unit"), str) else None})
+    return out
+
+
 def reply_to_import(event: dict) -> dict:
     """The cook replies to the agent's message `turn`, typed or spoken. → the job, now being worked on."""
     owner = _caller(event)
     args = event.get("arguments") or {}
     job_id, turn, key = args.get("jobId"), args.get("turn"), args.get("s3Key")
     text = (args.get("text") or "").strip()[:2000]
-    if not job_id or not (text or key):
+    values = _form_values(args.get("values"))
+    if not job_id or not (text or key or values):
         raise ValueError("Type or record an answer first.")
     if key and (not key.startswith("imports/") or ".." in key):
         raise ValueError("That recording can't be used.")
@@ -271,7 +289,7 @@ def reply_to_import(event: dict) -> dict:
         sfn.start_execution(
             stateMachineArn=os.environ["STATE_MACHINE_ARN"], name=f"{job_id}-r{turn}",
             input=json.dumps({"jobId": job_id, "ownerId": owner, "sourceType": job["sourceType"], "turn": turn,
-                              "reply": {"text": text, "s3Key": key}, **inp}))
+                              "reply": {"text": text, "s3Key": key, "values": values}, **inp}))
     except sfn.exceptions.ExecutionAlreadyExists:
         pass
     except Exception:
@@ -423,6 +441,7 @@ def _agent_turn(event: dict, client) -> dict:
         s = session.Session(jobId=job_id, sourceType=kind)
     out = agent.run(
         s, client=client, load=lambda: _content(event, client), reply=text, reply_audio=audio,
+        values=(reply or {}).get("values"),
         progress=lambda status, message: update_job(
             job_id, status=status, progressMessage=PROGRESS[kind] if status == "FETCHING" else message))
     log.info(json.dumps({"jobId": job_id, "agent": out.trace}))
@@ -430,7 +449,8 @@ def _agent_turn(event: dict, client) -> dict:
     if o.kind == "ask":
         session.save(s)
         update_job(job_id, status="NEEDS_INPUT", agentMessage=o.message, agentTurn=s.turn,
-                   quickReplies=o.quick_replies or [], progressMessage="Waiting for your answer")
+                   quickReplies=o.quick_replies or [], agentForm=json.dumps(o.form) if o.form else None,
+                   progressMessage="Waiting for your answer")
         return {"jobId": job_id, "isRecipe": False, "asked": True}
     base = {"jobId": job_id, "ownerId": event["ownerId"], "sourceType": kind, "s3Keys": event.get("s3Keys")}
     if reply:  # if saving fails, the Catch can still reopen the question
@@ -440,7 +460,7 @@ def _agent_turn(event: dict, client) -> dict:
     meta = {"title": s.meta.get("title"), "creator": s.meta.get("creator") or f.get("creator"),
             "url": s.meta.get("url") or event.get("url")}
     # agentTurn on the finished job tells the app the questions are done (missingFields then only marks blanks).
-    update_job(job_id, agentMessage=o.message or None, agentTurn=s.turn, quickReplies=[])
+    update_job(job_id, agentMessage=o.message or None, agentTurn=s.turn, quickReplies=[], agentForm=None)
     return {**base, "draft": agent.final_draft(s), "meta": meta, "isRecipe": True, "asked": False}
 
 
