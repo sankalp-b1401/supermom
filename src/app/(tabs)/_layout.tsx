@@ -13,7 +13,7 @@ export default function TabsLayout() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background } }}>
       <Tabs.Screen name="index" options={{ title: 'Home' }} />
       <Tabs.Screen name="recipes" options={{ title: 'Recipes' }} />
-      <Tabs.Screen name="ask" options={{ title: 'Ask' }} />
+      <Tabs.Screen name="ask" options={{ title: 'Supermom' }} />
       <Tabs.Screen name="log" options={{ title: 'Meals' }} />
       <Tabs.Screen name="goals" options={{ title: 'Goals' }} />
     </Tabs>

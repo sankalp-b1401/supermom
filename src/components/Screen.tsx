@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { useTabBarInset } from '@/components/TabBar';
 import { Text, useKeyboardInset, useToastAbove } from '@/components/ui';
@@ -62,6 +63,15 @@ export function Screen({
           style={[styles.dock, { bottom: keyboard || tabInset }]}>
           <View pointerEvents="none" style={[styles.dockFill, { top: Math.max(0, dockHeight - DOCK_GAP - BAR_HALF) }]} />
           {dock}
+          {/* a speech bubble's tail, from the bar down to the pocket in the tab bar */}
+          {!keyboard && (
+            <View pointerEvents="none" style={styles.tail}>
+              <Svg width={TAIL.width} height={TAIL.height}>
+                <Path d={`${TAIL_EDGE} V0 H0 Z`} fill={colors.white} />
+                <Path d={TAIL_EDGE} fill="none" stroke={colors.barLine} strokeWidth={1} />
+              </Svg>
+            </View>
+          )}
         </View>
       )}
     </View>
@@ -69,13 +79,16 @@ export function Screen({
 }
 
 const DOCK_GAP = 12; // between the bar and the tab bar
-const BAR_HALF = 30;
+const BAR_HALF = 25;
+const TAIL = { width: 34, height: DOCK_GAP + 2 }; // over the bar's bottom line, to just above the pocket
+const TAIL_EDGE = 'M0 1.5 C6 1.5 8.5 3.5 11 7 L15.2 12.6 Q17 14.4 18.8 12.6 L23 7 C25.5 3.5 28 1.5 34 1.5';
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
   title: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   content: { paddingHorizontal: spacing.gutter, paddingTop: 24, gap: 18 },
   dock: { position: 'absolute', left: 0, right: 0, paddingHorizontal: spacing.gutter, paddingBottom: DOCK_GAP },
+  tail: { position: 'absolute', bottom: 0, left: 0, right: 0, alignItems: 'center' },
   // Solid from the middle of the bar, so the page shows right up to its top edge, down behind the tab bar's rounded corners.
   dockFill: { position: 'absolute', left: 0, right: 0, bottom: -26, backgroundColor: colors.background },
 });

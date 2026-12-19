@@ -14,6 +14,8 @@ export const colors = {
   heart: '#E06A66', // celebrations, favourites (logo heart)
   ink: '#2A1A1E', // body text
   muted: '#6E5A5F', // secondary text
+  taupe: '#846C5D', // the tabs you're not on
+  barLine: '#DFC4B1', // the chat bar's outline
   line: '#EEDCCD', // borders, dividers
   ok: '#2F7D5B', // goal met
   warn: '#9A5B00', // over limit, needs checking
