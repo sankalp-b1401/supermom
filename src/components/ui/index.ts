@@ -27,5 +27,5 @@ export { Sheet } from './Sheet';
 export { Skeleton } from './Skeleton';
 export { Stepper } from './Stepper';
 export { Text, textStyle, type AppTextProps } from './Text';
-export { toast, ToastProvider, useToast, useToastAbove, type ToastInput, type ToastKind } from './Toast';
+export { toast, ToastInModal, ToastProvider, useToast, useToastAbove, type ToastInput, type ToastKind } from './Toast';
 export { useKeyboardInset } from './useKeyboardInset';

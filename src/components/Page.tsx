@@ -64,6 +64,7 @@ export function Page({
   panel,
   children,
   footer,
+  slim,
   scroll = true,
   contentStyle,
   scrollRef,
@@ -76,6 +77,8 @@ export function Page({
   panel?: boolean;
   children?: ReactNode;
   footer?: ReactNode;
+  /** Less space around the footer. */
+  slim?: boolean;
   scroll?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   scrollRef?: Ref<ScrollViewInstance>;
@@ -112,7 +115,7 @@ export function Page({
       {footer && (
         <View
           onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-          style={[styles.footer, { paddingBottom: 20 + (keyboard ? 0 : insets.bottom) }]}>
+          style={[styles.footer, slim && { paddingTop: 10 }, { paddingBottom: (slim ? 10 : 20) + (keyboard ? 0 : insets.bottom) }]}>
           {footer}
         </View>
       )}

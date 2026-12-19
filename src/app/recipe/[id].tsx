@@ -192,6 +192,7 @@ export default function RecipeDetailScreen() {
       <CookMode
         visible={cooking}
         title={recipe.title}
+        languages={languages}
         steps={steps}
         step={step}
         onStep={setStep}

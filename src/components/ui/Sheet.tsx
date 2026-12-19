@@ -12,7 +12,8 @@ import { ToastInModal } from './Toast';
 
 /**
  * Bottom sheet over a scrim: title and Close, content that scrolls when it is tall, and `footer` (the save action)
- * always in reach under it. Closes with Close, the scrim or the back button.
+ * always in reach under it. Closes with Close, the scrim or the back button. `short` is for a quick look at something:
+ * at most half the screen, with Close in a circle above it.
  */
 export function Sheet({
   visible,
@@ -21,6 +22,7 @@ export function Sheet({
   children,
   footer,
   scroll = true,
+  short,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -29,6 +31,7 @@ export function Sheet({
   footer?: ReactNode;
   /** false when the content brings its own list. */
   scroll?: boolean;
+  short?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -37,37 +40,48 @@ export function Sheet({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View ref={root} style={[styles.root, { paddingBottom: keyboard }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Close sheet" style={styles.scrim} onPress={onClose} />
-        <Rise
-          from={30}
-          ms={260}
-          style={[styles.sheet, { maxHeight: (height - insets.top - keyboard) * 0.97, paddingBottom: 24 + (keyboard ? 0 : insets.bottom) }]}>
-          <View style={styles.grab} />
-          {title && (
-            <View style={styles.head}>
-              <Text variant="sheet" accessibilityRole="header" style={styles.title}>
-                {title}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close"
-                onPress={onClose}
-                style={({ pressed }) => [styles.close, pressed && { backgroundColor: colors.cream2 }]}>
-                <X size={21} strokeWidth={ICON_STROKE} color={colors.maroon} />
-              </Pressable>
-            </View>
+        <Rise from={30} ms={260} style={{ maxHeight: short ? height * 0.5 + FLOAT : (height - insets.top - keyboard) * 0.97 }}>
+          {short && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={8}
+              onPress={onClose}
+              style={({ pressed }) => [styles.float, pressed && { opacity: 0.8 }]}>
+              <X size={21} strokeWidth={ICON_STROKE} color={colors.maroon} />
+            </Pressable>
           )}
-          {scroll ? (
-            <ScrollView
-              style={styles.scroll}
-              contentContainerStyle={styles.content}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled">
-              {children}
-            </ScrollView>
-          ) : (
-            <View style={[styles.scroll, styles.content]}>{children}</View>
-          )}
-          {footer && <View style={styles.footer}>{footer}</View>}
+          <View style={[styles.sheet, { paddingBottom: (short ? 12 : 24) + (keyboard ? 0 : insets.bottom) }]}>
+            {!short && <View style={styles.grab} />}
+            {title && (
+              <View style={styles.head}>
+                <Text variant="sheet" accessibilityRole="header" style={styles.title}>
+                  {title}
+                </Text>
+                {!short && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    onPress={onClose}
+                    style={({ pressed }) => [styles.close, pressed && { backgroundColor: colors.cream2 }]}>
+                    <X size={21} strokeWidth={ICON_STROKE} color={colors.maroon} />
+                  </Pressable>
+                )}
+              </View>
+            )}
+            {scroll ? (
+              <ScrollView
+                style={styles.scroll}
+                contentContainerStyle={styles.content}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled">
+                {children}
+              </ScrollView>
+            ) : (
+              <View style={[styles.scroll, styles.content]}>{children}</View>
+            )}
+            {footer && <View style={styles.footer}>{footer}</View>}
+          </View>
         </Rise>
         <ToastInModal />
       </View>
@@ -75,10 +89,25 @@ export function Sheet({
   );
 }
 
+const FLOAT = 44 + 14; // the round Close and the gap under it
+
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: { ...StyleSheet.absoluteFill, backgroundColor: colors.scrim },
+  float: {
+    width: 44,
+    height: 44,
+    marginBottom: 14,
+    borderRadius: 22,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.maroon,
+    backgroundColor: colors.background,
+  },
   sheet: {
+    flexShrink: 1,
     backgroundColor: colors.background,
     borderTopLeftRadius: radii.sheet,
     borderTopRightRadius: radii.sheet,
