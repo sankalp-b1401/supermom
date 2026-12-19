@@ -1,7 +1,7 @@
 """Reading each import source into (text, media, meta) for the extractor (plan F3, "Source handling").
 
-- YouTube: title + channel from oEmbed (no key). Gemini watches the video itself (it reads YouTube links);
-  Claude on Bedrock can't, so it gets the description and captions scraped from the watch page instead.
+- YouTube: title + channel from oEmbed (no key), and the description and spoken language from the watch page. YouTube
+  often refuses that page to cloud servers, so the app reads it on the phone and sends both along. Gemini watches the video itself (it reads YouTube links); Claude on Bedrock can't, so it gets the captions as well.
 - Article: HTTP GET with an SSRF guard, 5 s timeout, 2 MB cap. schema.org Recipe JSON-LD first, readable text
   otherwise.
 - Photos and voice notes: bytes from S3. Gemini reads them directly; for Bedrock, voice goes through Transcribe.
@@ -38,6 +38,7 @@ class Content:
     creator: str | None = None  # channel or author
     url: str | None = None
     hint: str = ""
+    language: str | None = None  # what a video is spoken in, if its page says so
 
 
 # ───────────── URLs ─────────────
@@ -191,31 +192,100 @@ def youtube_meta(url: str) -> dict:
         return {}
 
 
-def youtube_page_text(video_id: str) -> str:
-    """Description + captions scraped from the watch page (for providers that can't watch the video).
-    Best effort: YouTube often blocks captions from cloud IPs, so the description alone is the usual result."""
+# Hindi and Urdu are written as Hinglish (recipe_agent/wording.py). A language that isn't here is left for the AI to name.
+SPOKEN = {"en": "English", "hi": "Hinglish", "ur": "Hinglish", "mr": "Marathi", "gu": "Gujarati", "pa": "Punjabi",
+          "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "kn": "Kannada", "ml": "Malayalam", "or": "Odia"}
+MAX_DESCRIPTION = 6000
+
+
+def youtube_page(video_id: str) -> str:
+    """The watch page, or "" if YouTube won't serve it: everything read from it is a bonus."""
     try:
-        _, page = fetch(f"https://www.youtube.com/watch?v={video_id}&hl=en", timeout=8)
+        return fetch(f"https://www.youtube.com/watch?v={video_id}&hl=en", timeout=8)[1]
     except SourceError:
         return ""
-    out = []
+
+
+def youtube_description(page: str) -> str:
+    """What the channel wrote under the video, often with the full ingredient list."""
     m = re.search(r'"shortDescription":"((?:[^"\\]|\\.)*)"', page)
     if m:
-        out.append("Description:\n" + json.loads(f'"{m.group(1)}"'))
-    m = re.search(r'"captionTracks":(\[.*?\])', page)
-    if m:
         try:
-            tracks = json.loads(m.group(1))
-            track = next((t for t in tracks if t.get("languageCode", "").startswith(("en", "hi"))), tracks[0])
+            return tidy_description(json.loads(f'"{m.group(1)}"'))
+        except json.JSONDecodeError:
+            return ""
+    # A server taken for a robot gets the page without its player, but the text under the video can still be there,
+    # as JSON inside a JavaScript string.
+    at = page.find("attributedDescriptionBodyText")
+    if at < 0:
+        return ""
+    part = re.sub(r"\\x([0-9a-f]{2})", lambda x: chr(int(x.group(1), 16)), page[at:at + 40_000], flags=re.I).replace("\\\\", "\\")
+    start = part.find('"content":')
+    try:
+        return tidy_description(json.JSONDecoder().raw_decode(part, start + len('"content":'))[0]) if start >= 0 else ""
+    except json.JSONDecodeError:
+        return ""
+
+
+def tidy_description(text: str) -> str:
+    """A description without its links, hashtags and ruled lines."""
+    lines = str(text).splitlines()
+    kept = [x.strip() for x in lines if re.search(r"[^\W_]", x) and not re.search(r"https?://|www\.", x)
+            and not re.fullmatch(r"\s*(?:#\S+\s*)+", x)]
+    return "\n".join(kept)[:MAX_DESCRIPTION]
+
+
+def _caption_tracks(page: str) -> list[dict]:
+    at = page.find('"captionTracks":')
+    if at < 0:
+        return []
+    try:
+        tracks, _ = json.JSONDecoder().raw_decode(page, at + len('"captionTracks":'))
+    except json.JSONDecodeError:
+        return []
+    return [t for t in tracks if isinstance(t, dict)] if isinstance(tracks, list) else []
+
+
+def youtube_language(page: str) -> str | None:
+    """The language the video was made in. Its own audio track says so; YouTube's dubbed tracks are passed over, and so
+    are typed captions, which are often translations."""
+    codes = [m.group(1) for m in re.finditer(r'"audioTrack":\{[^{}]*?"id":"([a-z]{2,3})[^"]*","audioIsDefault":true', page)]
+    codes += [t.get("languageCode", "") for t in _caption_tracks(page) if t.get("kind") == "asr"]
+    return next((SPOKEN.get(c.split("-")[0]) for c in codes), None)
+
+
+def youtube_page_text(page: str) -> str:
+    """Description + captions (for providers that can't watch the video). YouTube often blocks captions from cloud IPs,
+    so the description alone is the usual result."""
+    out = []
+    description = youtube_description(page)
+    if description:
+        out.append("Description:\n" + description)
+    tracks = _caption_tracks(page)
+    if tracks:
+        try:
+            track = next((t for t in tracks if t.get("kind") == "asr"), tracks[0])
             _, xml = fetch(html.unescape(track["baseUrl"]), timeout=8)
             words = html.unescape(re.sub(r"<[^>]+>", " ", xml))
             out.append("Transcript:\n" + re.sub(r"\s+", " ", words))
-        except (SourceError, json.JSONDecodeError, KeyError, IndexError):
+        except (SourceError, KeyError):
             pass
     return "\n\n".join(out)[:MAX_TEXT]
 
 
-def youtube(url: str, accepts: frozenset[str]) -> Content:
+def from_phone(text: str | None) -> dict | None:
+    """What the app read from the video's page: {"description", "language" (a code)}. None if it sent nothing usable."""
+    try:
+        told = json.loads(text or "")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(told, dict) or not (told.get("description") or told.get("language")):
+        return None
+    return {"description": tidy_description(told.get("description") or ""),
+            "language": SPOKEN.get(str(told.get("language") or "").lower().split("-")[0])}
+
+
+def youtube(url: str, accepts: frozenset[str], told: dict | None = None) -> Content:
     vid = youtube_id(url)
     if not vid:
         raise SourceError("That doesn't look like a YouTube video link.")
@@ -223,13 +293,19 @@ def youtube(url: str, accepts: frozenset[str]) -> Content:
     meta = youtube_meta(watch)
     c = Content(title=meta.get("title"), creator=meta.get("author_name"), url=watch)
     head = f"Video title: {c.title or 'unknown'}\nChannel: {c.creator or 'unknown'}"
+    page = "" if told and "youtube" in accepts else youtube_page(vid)
+    told = told or {"description": youtube_description(page), "language": youtube_language(page)}
+    c.language = told["language"] or ("Hinglish" if re.search(r"[ऀ-ॿ]", c.title or "") else None)
     if "youtube" in accepts:
         c.media = [Media(kind="youtube", uri=watch)]
-        c.text = head
-        c.hint = ("Source: a YouTube cooking video (attached). Use what is said and shown, plus on-screen text. "
-                  "Many videos list exact amounts in the description; prefer stated amounts over guesses.")
+        description = told["description"]
+        c.text = f"{head}\n\nDescription:\n{description}" if description else head
+        c.hint = ("Source: a YouTube cooking video (attached). Use what is said and shown, plus on-screen text.")
+        if description:
+            c.hint += (" If the description has the recipe, its amounts and servings are the channel's own: use them, "
+                       "also where the video seems to show something else. It may be in another language than the video.")
     else:
-        body = youtube_page_text(vid)
+        body = youtube_page_text(page)
         if not body:
             raise SourceError("I couldn't read that video's description or captions. Paste or dictate the recipe.")
         c.text = f"{head}\n\n{body}"

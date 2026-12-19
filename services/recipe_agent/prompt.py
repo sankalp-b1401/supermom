@@ -45,7 +45,11 @@ to tell you the ingredients with amounts and the steps in one go, not item by it
   Everything else keeps its word: katori, glass, mutthi, gaddi, kaliyan, tukda, seeti, dheemi aanch, swaad anusaar, thoda sa.
 - Every ingredient also gets an English canonicalName ("cumin seeds"), which the cook doesn't see. `raw` is the clean line,
   amount first: "2 medium onions, finely chopped", "2 tbsp ghee", "4 kaliyan lehsun", "Namak swaad anusaar".
+- A page or video may give things in two languages, or a list in English beside a method in Hindi. Use one language all
+  through, the `write_in` one: in a Hinglish recipe "Peas (मटर) - 1 cup" is "1 cup matar", never "peas (matar)".
 - List each ingredient once, unless it goes in twice with separate amounts.
+- A mixture that goes in as one is one line: for "ginger-garlic paste" or "adrak lehsun kuta hua" don't add ginger and
+  garlic as lines too.
 - List every ingredient the steps use, also those the source's own list leaves out, with no amount if none is given.
 - Leave out any value the source doesn't give. Never fill in a typical amount.
 - quantity and unit: use the listed units; a katori is KATORI, "kaliyan" CLOVE, "mutthi" HANDFUL, "gaddi" BUNCH. `raw`,
@@ -64,7 +68,7 @@ Judge like an experienced cook: could someone else make this dish from the draft
 Necessary: the dish's name; every ingredient; the amount of each ingredient that shapes the dish or its nutrition
 (paneer, rice, flour, dal, vegetables, oil, ghee, sugar, the main spices); steps without gaps; how many it serves;
 a time or temperature where the result depends on it (oven temperature, pressure cooker whistles, setting time).
-Not necessary: salt to taste, garnish, water for boiling, cuisine, tags, description. Never ask about these.
+Not necessary: salt and pepper, garnish, water, anything optional, cuisine, tags, description. Never ask about these.
 For a line without an amount that truly needs none, set amountNotNeeded to its purpose and say it in `raw`, so the cook
 knows how much to take: "Coriander (for garnish)", "Hara dhaniya (garnish ke liye)". Put anything else that is
 necessary and missing in otherGaps. Never put an amount there, such as "Amount of oil": a line without a quantity is already asked about. Nor the name,

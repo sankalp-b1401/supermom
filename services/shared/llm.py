@@ -56,10 +56,11 @@ class LlmError(RuntimeError):
 
 class Media(dict):
     """An attachment: Media(kind="image"|"audio", mime="image/jpeg", data=b"...") or
-    Media(kind="youtube", uri="https://www.youtube.com/watch?v=...")."""
+    Media(kind="youtube", uri="https://www.youtube.com/watch?v=..."), `seconds` for only its beginning."""
 
-    def __init__(self, kind: str, mime: str | None = None, data: bytes | None = None, uri: str | None = None):
-        super().__init__(kind=kind, mime=mime, data=data, uri=uri)
+    def __init__(self, kind: str, mime: str | None = None, data: bytes | None = None, uri: str | None = None,
+                 seconds: int | None = None):
+        super().__init__(kind=kind, mime=mime, data=data, uri=uri, seconds=seconds)
 
 
 class LlmClient(Protocol):
@@ -216,7 +217,8 @@ class GeminiLlm:
         parts: list[dict] = []
         for m in media or []:
             if m["kind"] == "youtube":
-                parts.append({"fileData": {"fileUri": m["uri"], "mimeType": "video/*"}})
+                clip = {"videoMetadata": {"endOffset": f"{m['seconds']}s"}} if m.get("seconds") else {}
+                parts.append({"fileData": {"fileUri": m["uri"], "mimeType": "video/*"}, **clip})
             else:  # inline: fine for photos and voice notes (request limit ~20 MB)
                 parts.append({"inlineData": {"mimeType": m["mime"], "data": base64.b64encode(m["data"]).decode()}})
         parts.append({"text": prompt})

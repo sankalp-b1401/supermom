@@ -156,3 +156,59 @@ def test_answer_draft_checks_owner(monkeypatch):
     with pytest.raises(ValueError):
         pipeline.answer_draft({"identity": {"sub": "u1"}, "arguments": {
             "recipeId": "r1", "question": "How many people does this serve?", "answer": "4"}})
+
+
+WATCH = ('{"captions":{"captionTracks":[{"baseUrl":"https://yt/en","name":{"runs":[{"text":"English"}]},"languageCode":"en"},'
+         '{"baseUrl":"https://yt/hi","languageCode":"hi","kind":"asr"}],'
+         '"x":{"audioTrack":{"displayName":"English (US)","id":"en-US.10","audioIsDefault":false,"isAutoDubbed":true}},'
+         '"y":{"audioTrack":{"displayName":"Hindi original","id":"hi.4","audioIsDefault":true}}},'
+         '"shortDescription":"Serves: 4\\n2 cups Rajma\\nKnives - https://amzn.to/x\\n*****\\n#rajma #food"}')
+
+
+def test_a_video_comes_with_its_description_and_own_language(monkeypatch):
+    monkeypatch.setattr(sources, "youtube_meta", lambda url: {"title": "Rajma", "author_name": "Chef"})
+    monkeypatch.setattr(sources, "fetch", lambda url, timeout=5: (url, WATCH))
+    c = sources.youtube("https://youtu.be/dQw4w9WgXcQ", frozenset({"youtube"}))
+    assert c.language == "Hinglish" and c.media
+    assert c.text.endswith("Description:\nServes: 4\n2 cups Rajma")
+
+
+def test_a_video_whose_page_is_refused_is_still_watched(monkeypatch):
+    def refuse(url, timeout=5):
+        raise sources.SourceError("no")
+    monkeypatch.setattr(sources, "fetch", refuse)
+    c = sources.youtube("https://youtu.be/dQw4w9WgXcQ", frozenset({"youtube"}))
+    assert c.language is None and c.media and "Description" not in c.text
+
+
+def test_typed_captions_dont_tell_the_language():
+    assert sources.youtube_language('"captionTracks":[{"languageCode":"en","name":{"runs":[]}}]') is None
+    assert sources.youtube_language('"captionTracks":[{"languageCode":"hi","kind":"asr"}]') == "Hinglish"
+
+
+def test_the_phone_sends_what_the_server_cant_read(monkeypatch):
+    def refuse(url, timeout=5):
+        raise AssertionError("no need to fetch the page")
+    monkeypatch.setattr(sources, "fetch", refuse)
+    monkeypatch.setattr(sources, "youtube_meta", lambda url: {})
+    sent = json.dumps({"description": "Onions-half\nhttps://x.y", "language": "hi"})
+    inp = pipeline.validate({"sourceType": "YOUTUBE", "url": "https://youtu.be/dQw4w9WgXcQ", "text": sent})
+    c = pipeline.load_content(inp, type("C", (), {"accepts": frozenset({"youtube"})}))
+    assert c.language == "Hinglish" and c.text.endswith("Onions-half") and "channel's own" in c.hint
+
+
+@pytest.mark.parametrize("text", [None, "", "Look at this https://youtu.be/dQw4w9WgXcQ", "[1]", '"x"', '{"language": ""}'])
+def test_other_words_with_a_video_link_are_dropped(text):
+    assert pipeline.validate({"sourceType": "YOUTUBE", "url": "https://youtu.be/dQw4w9WgXcQ", "text": text}) == {
+        "sourceType": "YOUTUBE", "url": "https://youtu.be/dQw4w9WgXcQ"}
+
+
+def test_a_description_is_found_in_a_page_without_its_player():
+    page = r"""x = '\x7b\x22attributedDescriptionBodyText\x22:\x7b\x22content\x22:\x22Say \\\x22hi\\\x22\\nOnions-half\x22,\x22a\x22:1'"""
+    assert sources.youtube_description(page) == 'Say "hi"\nOnions-half'
+
+
+def test_a_hindi_title_tells_the_language_when_the_page_cant(monkeypatch):
+    monkeypatch.setattr(sources, "youtube_page", lambda vid: "")
+    monkeypatch.setattr(sources, "youtube_meta", lambda url: {"title": "Rajma | राजमा"})
+    assert sources.youtube("https://youtu.be/dQw4w9WgXcQ", frozenset({"youtube"})).language == "Hinglish"

@@ -121,6 +121,7 @@ def _end_for_agent(t: RecipeTools) -> None:
         raise LlmError("The agent ended without a draft.")
     gaps = t.s.gaps()
     if not gaps:
+        t.told_language = 2
         t.finish()
         return
     labels = [g["label"][0].lower() + g["label"][1:] for g in gaps]
@@ -157,6 +158,7 @@ def run(session: Session, *, client: LlmClient, load: Callable[[], Content], rep
         details = use_form(session, values)
         session.say("cook", "(filled in the form)")
         if not details and not session.gaps():  # everything is settled: nothing for the AI to do
+            t.told_language = 2  # there is no agent here to write it again
             t.call("finish", {})
             return TurnResult(t.outcome, session, {"turn": session.turn, "outcome": "finish", "open": [], "form": True,
                                                    "tools": t.trace, "ms": int((time.monotonic() - started) * 1000)})

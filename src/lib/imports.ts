@@ -2,6 +2,7 @@ import { uploadData } from 'aws-amplify/storage';
 
 import { db, type Schema } from './data';
 import type { Unit } from './recipes';
+import { videoDetails } from './youtube';
 
 /**
  * F3 smart import, app side: upload photos or a voice note, start the import, and watch its progress.
@@ -78,7 +79,7 @@ export async function startImport(input: {
   const res = await db().mutations.startImport({
     sourceType,
     url: input.url ?? null,
-    text: input.text ?? null,
+    text: input.text ?? (sourceType === 'YOUTUBE' && input.url ? await videoDetails(input.url) : null),
     s3Keys: input.s3Keys ?? null,
     force: input.force ?? null,
   });

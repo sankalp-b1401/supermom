@@ -34,6 +34,7 @@ from services.recipe_agent.session import Session
 log = logging.getLogger("recipe_agent")
 
 MAX_MESSAGE = 700
+MIXED = 3  # ingredient names in the other language before the draft is sent back
 MAX_LOOKS = 3  # per turn; watching a video again is slow
 SKIP_AFTER = 2  # unusable replies about the same thing before the cook is offered to skip it
 # How a question about a basic is recognised in the message.
@@ -210,7 +211,7 @@ class RecipeTools:
         self.asked_before = set(session.asked)
         self.offered_before = dict(session.offered)
         self.told_to_estimate = False
-        self.told_language = False
+        self.told_language = 0  # times the recipe was sent back for its language
         self.may_stop = False  # the reply sounds like "cancel" and the agent hasn't been asked about it yet
 
     # ───── running ─────
@@ -254,7 +255,7 @@ class RecipeTools:
         self.progress("FETCHING", "Reading what you sent…")
         c = self.content()
         voice = self.s.sourceType == "VOICE"
-        spoken = None
+        spoken = reading.video_language(self.client, c) if self.s.sourceType == "YOUTUBE" else None
         if voice and c.media:
             words, named = reading.listen(self.client, c)
             if not words:
@@ -300,7 +301,8 @@ class RecipeTools:
         d, problems = rules.validate(draft, self.s.language)
         self.s.draft = d
         if self.s.language != "English":
-            problems += rules.translated(d, self.s.notes)
+            problems += rules.translated(d, reading.spoken(self.s.notes))
+        problems += self._english_names()
         slip = self._slipped()
         return self.state(problems=problems + rules.unlike_source(d, self.s.amounts) + ([slip] if slip else []))
 
@@ -311,9 +313,17 @@ class RecipeTools:
         return (f"The steps aren't in {self.s.language}, the language of the source. Write every step again in "
                 f"{write_in(self.s.language)}. Use the words in the notes.")
 
+    def _english_names(self) -> list[str]:
+        """A Hinglish recipe lists its ingredients in the words of its steps, not "Peas (मटर)"."""
+        return rules.english_names(self.s.draft, self.s.notes, reading.spoken(self.s.notes)) if self.s.language == "Hinglish" else []
+
     def _language_refusal(self) -> dict | None:
-        slip = None if self.told_language else self._slipped()
-        self.told_language = self.told_language or bool(slip)
+        """Sends steps in the wrong language back twice, and mixed ingredient names once; then the recipe goes through."""
+        slip = self._slipped() if self.told_language < 2 else None
+        if not slip and not self.told_language and not self.replying:
+            names = self._english_names()
+            slip = " ".join(names) if len(names) >= MIXED else None
+        self.told_language += bool(slip)
         return _bad(slip) if slip else None
 
     def update_draft(self, title=None, servings=None, prepTimeMin=None, cookTimeMin=None, ingredients=None,

@@ -123,7 +123,10 @@ def validate(args: dict) -> dict:
         url = url or sources.first_url(text or "")
         if not url:
             raise ValueError("Paste a YouTube or recipe website link.")
-        return {"sourceType": "YOUTUBE" if sources.youtube_id(url) else "ARTICLE", "url": url}
+        if not sources.youtube_id(url):
+            return {"sourceType": "ARTICLE", "url": url}
+        page = text if sources.from_phone(text) else None  # the video's description and language, read by the app
+        return {"sourceType": "YOUTUBE", "url": url, **({"text": page[:sources.MAX_TEXT]} if page else {})}
     if st == "TEXT":
         if len((text or "").strip()) < 20:
             raise ValueError("That's too short to be a recipe. Add the ingredients and steps.")
@@ -348,7 +351,7 @@ def _transcribe(key: str, job_id: str) -> str:
 def load_content(event: dict, client) -> sources.Content:
     st, accepts = event["sourceType"], client.accepts
     if st == "YOUTUBE":
-        return sources.youtube(event["url"], accepts)
+        return sources.youtube(event["url"], accepts, sources.from_phone(event.get("text")))
     if st == "ARTICLE":
         return sources.article(event["url"])
     if st == "TEXT":

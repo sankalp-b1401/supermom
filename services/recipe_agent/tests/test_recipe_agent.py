@@ -15,7 +15,7 @@ pytest.importorskip("strands")
 from services.importer import draft as drafts  # noqa: E402
 from services.importer import pipeline  # noqa: E402
 from services.importer.sources import Content, SourceError  # noqa: E402
-from services.recipe_agent import agent, rules, wording  # noqa: E402
+from services.recipe_agent import agent, reading, rules, wording  # noqa: E402
 from services.recipe_agent import session as sessions  # noqa: E402
 from services.recipe_agent.session import Session  # noqa: E402
 from services.recipe_agent.tests.fakes import ScriptedModel  # noqa: E402
@@ -779,6 +779,92 @@ def test_an_ingredient_keeps_its_own_name():
                          {"name": "onion", "canonicalName": "onion"}]}
     assert rules.translated(d, "Ek chammach jeera daalo, phir onion") == [
         "“cumin seeds” isn't what the source calls it. Use the source's own word."]
+
+
+# ───── video links and pages in two languages ─────
+
+def named(*names, steps=("Sab pakao.",)) -> dict:
+    return {"ingredients": [n if isinstance(n, dict) else {"raw": n, "name": n} for n in names],
+            "steps": [{"text": s} for s in steps]}
+
+
+def test_a_hinglish_recipe_lists_ingredients_in_hinglish():
+    page = "Peas (मटर) - 1 cup, Garlic (लहसुन) - 4, Cream - 2 tbsp. मटर को कुकर में डालकर एक सीटी लें"
+    d, _ = rules.validate(named("1 cup peas", "4 garlic cloves", "2 tbsp cream", "1 cup matar", "Peas (मटर)"), "Hinglish")
+    found = rules.english_names(d, page, page)
+    assert [x[:12] for x in found] == ["Ingredient 1", "Ingredient 2", "Ingredient 5"]
+    assert "matar for peas" in found[0] and "lehsun for garlic" in found[1] and "laung" not in found[1]
+
+
+def test_english_words_the_cook_said_stay():
+    d, _ = rules.validate(named("2 onion", "tomato ketchup"), "Hinglish")
+    said = "Do onion kaat lo, phir tamatar aur tomato ketchup daalo"
+    assert rules.english_names(d, said, said) == []
+    assert rules.english_names(d, f"2 large onions\n\n{said}", "do pyaaz kaat lo")  # only the description says onion
+
+
+def test_mixed_names_are_sent_back_once(play):
+    s = Session(jobId="j1", sourceType="ARTICLE")
+    page = "Peas (मटर), Onion (प्याज़), Tomato (टमाटर). मटर को कुकर में डालकर पकाये"
+    mixed = {**FULL, "ingredients": [{"raw": f"2 cup {n}", "name": n, "quantity": 2, "unit": "CUP"} for n in
+                                     ("peas", "onion", "tomato")],
+             "steps": [{"text": HINGLISH, "resource": "BURNER", "handsOn": True}]}
+    out, m = play([[("read_source", {})], [("save_draft", mixed)], [("finish", {})], [("finish", {})]], s=s,
+                  load=lambda: Content(text=page))
+    assert s.language == "Hinglish" and len(m.results()[1]["problems"]) == 3
+    assert "pyaaz for onion" in m.results()[2]["error"] and out.outcome.kind == "finish"
+
+
+@pytest.mark.parametrize("lines,steps,left", [
+    (("1 tbsp ginger garlic paste", "ginger", "garlic"), ("Add ginger garlic paste.",), ["1 tbsp ginger garlic paste"]),
+    (("adrak", "jeera", "lahsun"), ("Adrak-lahsun ka paste daalo.",), ["adrak lehsun paste", "jeera"]),
+    (("ginger", "garlic"), ("Chop the ginger and garlic.",), ["ginger", "garlic"]),
+    (("1 tbsp ginger garlic paste", "ginger"), ("Garnish with ginger.",), ["1 tbsp ginger garlic paste", "ginger"]),
+    (("1 inch ginger", "4 garlic"), ("Grind into a ginger garlic paste.",), ["1 inch ginger", "4 garlic"]),
+])
+def test_ginger_garlic_paste_is_one_ingredient(lines, steps, left):
+    d, _ = rules.validate(named(*lines, steps=steps))
+    assert [i["raw"] for i in d["ingredients"]] == left
+
+
+def test_water_salt_and_pepper_are_never_asked():
+    d, _ = rules.validate(named("water", "garam paani", "salt", "pepper", "kali mirch", "red chilli powder", "oil"))
+    assert [i["name"] for i in d["ingredients"] if rules.needs_amount(i)] == ["red chilli powder", "oil"]
+
+
+VIDEO = [Media("youtube", uri="https://www.youtube.com/watch?v=x")]
+
+
+@pytest.mark.parametrize("language", ["Hinglish", None])
+def test_a_video_keeps_its_language_under_an_english_description(play, language):
+    """The notes come back in English the first time, like the description."""
+    english = "Whisk curd, besan and water. Cook on a low flame for 25 minutes, stirring."
+    client, s = heard(english, HINGLISH), Session(jobId="j1", sourceType="YOUTUBE")
+    play([[("read_source", {})], [("reject", {"message": "x"})]], s=s, client=client, load=lambda: Content(
+        media=VIDEO, text="Description:\n2 cups curd, 1 tsp cumin seeds", language=language))
+    assert s.language == "Hinglish" and reading.spoken(s.notes).strip() == HINGLISH and "cumin seeds" in s.notes
+    listened = [m[0].get("seconds") for m in client.media]
+    assert listened == ([None, None] if language else [reading.FIRST_SECONDS, None, None])
+
+
+def test_a_video_is_read_even_if_its_language_cant_be_told():
+    def fail(prompt):
+        raise LlmError("busy")
+    assert reading.video_language(FakeLlm({"Listen to": fail}), Content(media=VIDEO)) is None
+
+
+def test_english_steps_are_sent_back_twice_then_pass(play):
+    s = Session(jobId="j1", sourceType="VOICE")
+    out, m = play([[("read_source", {})], [("save_draft", FULL)], [("finish", {})], [("finish", {})], [("finish", {})]],
+                  s=s, client=heard(HINGLISH), **VOICE)
+    assert ["error" in r for r in m.results()[2:4]] == [True, True] and out.outcome.kind == "finish"
+
+
+def test_the_filled_in_form_ends_a_recipe_with_mixed_names(play):
+    s = asked({**FULL, "servings": None}, ["servings"])
+    s.language = "Hinglish"  # English steps the agent wouldn't change
+    out, _ = play([], s=s, values=[{"id": "servings", "quantity": 4}])
+    assert out.outcome.kind == "finish"
 
 
 def test_a_recipe_first_told_in_the_reply_sets_the_language(play):

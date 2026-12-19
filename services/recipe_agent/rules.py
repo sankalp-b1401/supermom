@@ -34,6 +34,9 @@ STAPLES = re.compile(
     r"matar|carrots?|gajar|mushrooms?|capsicum|shimla mirch)\b", re.I)
 SMALL_USE = re.compile(r"garnish|greas|sprinkl|dust|drizzl|brush|to serve|for serving|deep.?fry|to taste|optional|"
                        r"sajan|chikna|taln[ae]|parosn|swaa?d|upar se", re.I)
+# Poured or sprinkled in by eye, and nothing to the nutrition: never worth a question.
+BY_EYE = re.compile(r"^\W*(?:(?:hot|warm|cold|boiling|garam|thanda|table|sea|black|white|ground|crushed|freshly|kaa?li|"
+                    r"sendha|kaa?la)\W+)*(?:water|paa?ni|salt|namak|pepper|kaa?li\W+mirch)(?:\W+powder)?\W*$", re.I)
 SPICE_FORM = re.compile(r"\b(powder|leaves|seeds?|masala|essence|extract|chips?)\b", re.I)
 
 GRAMS = {"G": 1, "ML": 1, "KG": 1000, "L": 1000}
@@ -173,6 +176,82 @@ def _real_details(others: list[dict], lines: list[dict], problems: list[str]) ->
     return out
 
 
+# ───────────── names in one language ─────────────
+
+# English name → (how Hindi sources write it, in either script; the word to use). Only foods with an everyday name in both.
+HINDI_NAMES = [(re.compile(rf"\b(?:{english})\b", re.I), re.compile(rf"\b(?:{latin})\b|{script}", re.I), word)
+               for english, latin, script, word in (
+    ("onions?", "pyaa?[zj]", "प्याज", "pyaaz"), ("tomato(?:es)?", "tamatar", "टमाटर", "tamatar"),
+    ("potato(?:es)?", "aa?loo", "आलू", "aloo"), ("peas", "mata?r|mutter", "मटर", "matar"),
+    ("cottage cheese|cheese cottage", "paneer", "पनीर", "paneer"), ("ginger", "adra[kq]", "अदरक", "adrak"),
+    ("garlic", "l[ae]h?s[ua]n", "लहसुन", "lehsun"), ("cumin", "jeera|zeera", "जीरा", "jeera"),
+    ("turmeric", "haldi", "हल्दी", "haldi"), ("coriander|cilantro", "dhani?ya", "धनिया", "dhaniya"),
+    ("green chill?i(?:es)?", "hari mirch", "हरी मिर्च", "hari mirch"),
+    ("red chill?i(?:es)?", "laa?l mirch", "लाल मिर्च", "lal mirch"),
+    ("black pepper(?:corns?)?", "kaa?li mirch", "काली ?मिर्च", "kali mirch"), ("salt", "namak", "नमक", "namak"),
+    ("sugar", "chee?ni", "चीनी|शक्कर", "cheeni"), ("oil", "tel", "तेल", "tel"), ("water", "paa?ni", "पानी", "paani"),
+    ("milk", "doodh", "दूध", "doodh"), ("curd|yogh?urt", "dahi", "दही", "dahi"), ("eggs?", "and[ae]", "अंड[ाे]", "anda"),
+    ("rice", "cha?awal", "चावल", "chawal"), ("gram flour", "besan", "बेसन", "besan"),
+    ("wheat flour", "aa?tt?a", "आटा", "atta"), ("kidney beans", "rajma", "राजमा", "rajma"),
+    ("chickpeas?", "chh?ole|chana", "छोले|चना", "chole"), ("spinach", "palak", "पालक", "palak"),
+    ("cauliflower", "gobh?i", "गोभी", "gobhi"), ("lemons?|limes?", "nimbu", "नींबू|निम्बू", "nimbu"),
+    ("bay lea(?:f|ves)", "tej ?patt[ae]", "तेज़? ?पत्ता", "tej patta"), ("cloves?", "laung", "लौंग", "laung"),
+    ("cinnamon", "dalchini", "दालचीनी", "dalchini"), ("cardamoms?", "elaichi", "इलायची", "elaichi"),
+    ("mustard seeds?", "rai|sarson", "राई|सरसों", "rai"), ("fenugreek", "methi", "मेथी", "methi"),
+    ("asafoetida", "hing", "हींग", "hing"), ("cashew ?nuts?|cashews?", "kaju", "काजू", "kaju"),
+    ("jaggery", "gud", "गुड़", "gud"), ("semolina", "soo?ji|rava", "सूजी", "sooji"), ("mint", "pudina", "पुदीना", "pudina"))]
+BOUGHT = re.compile(r"\b(ketchup|sauce|puree|essence|stock|cube)\b", re.I)
+
+
+def english_names(draft: dict, notes: str, spoken: str) -> list[str]:
+    """Ingredients of a Hinglish recipe under an English name: the source has the Hindi one somewhere, or the English one
+    only in a description beside it. "Onion" stays if that is what the cook said."""
+    out = []
+    for n, i in enumerate(draft["ingredients"], 1):
+        if re.search(r"[ऀ-ॿ]", i["raw"]):
+            out.append(f"Ingredient {n} (“{i['raw']}”): write it in Latin script, with one name.")
+            continue
+        if BOUGHT.search(i["name"]):
+            continue
+        words = [(m.group(0), word) for english, hindi, word in HINDI_NAMES
+                 if (m := english.search(i["name"])) and not (word == "laung" and GARLIC.search(i["name"])) and (hindi.search(notes) or not english.search(spoken))]
+        if words:
+            out.append(f"Ingredient {n} (“{i['raw']}”): this recipe is in Hinglish, so write "
+                       + ", ".join(f"{w} for {e}" for e, w in words) + ".")
+    return out
+
+
+# ───────────── ginger and garlic ─────────────
+
+GINGER, GARLIC = re.compile(r"\bginger\b|\badrak\b|अदरक", re.I), re.compile(r"\bgarlic\b|\bl[ae]h?s[ua]n\b|लहसुन", re.I)
+_G, _L = r"(?:ginger|adrak)", r"(?:garlic|l[ae]h?s[ua]n)"
+_JOIN = r"\W{1,3}(?:(?:and|aur|n)\W+)?"
+TOGETHER = re.compile(rf"\b(?:{_G}{_JOIN}{_L}|{_L}{_JOIN}{_G})\W+(?:(?:ka|ki|ke)\W+)?(?:paste|crush\w*|kut\w*)", re.I)
+
+
+def _one_paste(lines: list[dict], steps: list[dict]) -> list[dict]:
+    """Ginger-garlic paste is one ingredient. The AI sometimes lists ginger and garlic beside it, with no amounts, and the
+    cook would be asked for both."""
+    def loose(i: dict) -> bool:
+        both = GINGER.search(i["name"]), GARLIC.search(i["name"])
+        if i["quantity"] is not None or i.get("amountNotNeeded") or SAYS_WHY.search(i["raw"]) or all(both) or not any(both):
+            return False
+        food = GINGER if both[0] else GARLIC
+        return not any(GARNISHING.search(s["text"]) and food.search(s["text"]) for s in steps)
+
+    extra = [i for i in lines if loose(i)]
+    if any(GINGER.search(i["name"]) and GARLIC.search(i["name"]) for i in lines):
+        return [i for i in lines if not any(i is x for x in extra)]
+    said = next((m.group(0) for s in steps if (m := TOGETHER.search(s["text"]))), None)
+    if not said or len(extra) != 2 or not (any(GINGER.search(i["name"]) for i in extra) and
+                                           any(GARLIC.search(i["name"]) for i in extra)):
+        return lines
+    hindi = re.search(r"adrak|l[ae]h?s[ua]n", said, re.I)
+    name = "adrak lehsun paste" if hindi else "ginger-garlic paste"
+    paste = {**extra[0], "raw": name, "name": name, "canonicalName": "ginger garlic paste", "unit": None}
+    return [paste if i is extra[0] else i for i in lines if i is not extra[1]]
+
+
 def same_food(a: dict, b: dict) -> bool:
     one, two = ({"name": _stems(x.get("name") or x.get("raw") or ""), "en": _stems(x.get("canonicalName") or "")}
                 for x in (a, b))
@@ -279,6 +358,7 @@ def validate(draft: dict, language: str = "English") -> tuple[dict, list[str]]:
         s["handsOn"] = bool(s.get("handsOn", True))
         steps.append(s)
     d["steps"] = steps
+    lines = d["ingredients"] = _one_paste(lines, steps)
     for i in lines:
         _why_no_amount(i, steps, language == "Hinglish")
     others = [o for o in d.get("otherGaps") or [] if isinstance(o, dict) and (o.get("what") or "").strip()]
@@ -314,7 +394,7 @@ def needs_amount(line: dict) -> bool:
     if qty is not None:
         # A bare number is complete for things you count ("2 onions"); the unit is optional.
         return False
-    if line.get("optional"):
+    if line.get("optional") or BY_EYE.search(line.get("name") or ""):
         return False
     small = SMALL_USE.search(f"{line.get('raw') or ''} {line.get('amountNotNeeded') or ''}")
     if is_staple(line):
