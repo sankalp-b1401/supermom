@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { FlyingScreen } from '@/components/FlyingScreen';
 import { NetworkFrame } from '@/components/NetworkBanner';
 import { Page } from '@/components/Page';
 import { Apron, Link, Recovery, ToastProvider } from '@/components/ui';
@@ -126,6 +127,7 @@ export default function RootLayout() {
                   <NetworkFrame>
                     <RootNavigator />
                   </NetworkFrame>
+                  <FlyingScreen />
                 </SessionProvider>
               </ToastProvider>
             </ErrorBoundary>

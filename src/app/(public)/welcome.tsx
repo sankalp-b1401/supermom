@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GoogleLogo } from "@/components/GoogleLogo";
 import { Dish } from "@/components/recipes/Dish";
 import { Apron, Button, ClothArch, Link, Text, toast } from "@/components/ui";
+import { setArriving } from "@/lib/arrival";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { PLATES } from "@/lib/sample-photos";
 import { colors, radii, spacing } from "@/theme/tokens";
@@ -72,6 +73,7 @@ export default function WelcomeScreen() {
       await signInWithRedirect({ provider: "Google" });
       // On success the Hub 'signInWithRedirect' event moves the user on (see SessionProvider).
     } catch (err) {
+      setArriving(false);
       const name = (err as { name?: string }).name;
       if (name !== "UserCancelledException")
         toast({ message: authErrorMessage(err), kind: "error" });

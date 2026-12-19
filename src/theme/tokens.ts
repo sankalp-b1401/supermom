@@ -27,6 +27,7 @@ export const colors = {
   alert: '#D7263D', // the red dot on a button with something unfinished behind it
   danger: '#AC2038', // destructive text
   // the current design
+  comet: '#F0A27C', // the shooting stars' tails, on burgundy
   burgundy: '#601329', // serif titles, dark feature panels, selected chips, the user's chat bubble
   border: '#E2CFC0', // field outlines
   outline: '#DCBFAE', // outlined buttons

@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { toast } from '@/components/ui';
 import { sameAccount, setAccount } from '@/lib/account';
+import { setArriving } from '@/lib/arrival';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { unregisterPhone } from '@/lib/notifications';
 import { loadOrCreateProfile, type Profile } from '@/lib/profile';
@@ -69,11 +70,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           break;
         case 'signedOut':
           setAccount(null);
+          setArriving(false);
           setProfile(null);
           setProfileError(null);
           setStatus('signedOut');
           break;
         case 'signInWithRedirect_failure':
+          setArriving(false);
           toast({ message: "Google sign-in didn't finish. Please try again.", kind: 'error' });
           break;
         case 'tokenRefresh_failure':
