@@ -7,6 +7,7 @@ import { importStep, startImport } from '../functions/importer/resource';
 import { dailyTotals, quickLog } from '../functions/meals/resource';
 import { reminderDispatch, reminderSync } from '../functions/reminders/resource';
 import { sharing } from '../functions/sharing/resource';
+import { translateRecipe } from '../functions/translate/resource';
 
 /**
  * Data schema v1: every core model of the plan (§7), so later features only add behaviour.
@@ -195,6 +196,7 @@ const schema = a
         timesCooked: a.integer().default(0),
         lastCookedAt: a.datetime(),
         embedding: a.float().array(), // for semantic search (F5); written by the pipeline
+        translations: a.ref('RecipeTranslations'), // written by the backend after each save
         missingFields: a.string().array(), // F3: what an import couldn't find ("servings not stated"); shown on the draft
         updatedAt: a.datetime(), // declared so it can be an index sort key; AppSync still sets it
       })
@@ -203,6 +205,28 @@ const schema = a
         index('ownerId').sortKeys(['sharedFromCode']).queryField('recipeByOwnerShareCode'),
       ])
       .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
+
+    RecipeLanguage: a.enum(['ENGLISH', 'HINDI', 'HINGLISH']),
+    /** A recipe's text in one language: one entry per ingredient and per step, in the recipe's order. */
+    RecipeVersion: a.customType({
+      language: a.ref('RecipeLanguage').required(),
+      ingredients: a.string().required().array().required(),
+      groups: a.string().required().array().required(), // each ingredient's group, "" if it has none
+      steps: a.string().required().array().required(),
+    }),
+    /** Made by the backend after a recipe is saved (services/translate). */
+    RecipeTranslations: a.customType({
+      of: a.string().required(), // a fingerprint of the text they were made from
+      language: a.ref('RecipeLanguage').required(), // what the recipe itself is written in
+      versions: a.ref('RecipeVersion').required().array().required(), // the other two
+    }),
+    /** The translations of one of the caller's recipes, made now if a save didn't. */
+    translateRecipe: a
+      .mutation()
+      .arguments({ recipeId: a.id().required() })
+      .returns(a.ref('RecipeTranslations'))
+      .authorization((allow) => [allow.authenticated()])
+      .handler(a.handler.function(translateRecipe)),
 
     // ───────────── F3: smart import ─────────────
     ImportStatus: a.enum([
@@ -402,6 +426,7 @@ const schema = a
         messages: a.integer().default(0),
         imports: a.integer().default(0),
         quickLogs: a.integer().default(0),
+        translations: a.integer().default(0),
         tokensIn: a.integer().default(0),
         tokensOut: a.integer().default(0),
         ttl: a.integer(),
@@ -606,6 +631,7 @@ const schema = a
       dietFlags: a.ref('DietFlag').required().array(),
       notes: a.string(), // only when the sharer chose to include them
       imageKey: a.string(), // copy under the shared prefix
+      translations: a.ref('RecipeTranslations'),
     }),
     /**
      * A share code (8 chars, base58). Any signed-in user who has the code can open it, through getSharedRecipe: the

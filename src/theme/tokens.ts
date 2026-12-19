@@ -83,6 +83,7 @@ export const fonts = {
   heavy: 'DMSans-760',
   serif: 'Fraunces-580',
   serifLight: 'Fraunces-430', // the greeting
+  round: 'Baloo2-500', // the language icons. The file only has the letters of en, hn, हिं and हिंदी
 } as const;
 
 /** Line icons are Lucide, at this stroke. */

@@ -1,6 +1,6 @@
 import { defineBackend, secret } from '@aws-amplify/backend';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
-import { EventSourceMapping, FunctionUrlAuthType, InvokeMode, StartingPosition } from 'aws-cdk-lib/aws-lambda';
+import { EventSourceMapping, FilterCriteria, FilterRule, FunctionUrlAuthType, InvokeMode, StartingPosition } from 'aws-cdk-lib/aws-lambda';
 import { Duration, Stack } from 'aws-cdk-lib';
 import { CfnGuardrail } from 'aws-cdk-lib/aws-bedrock';
 import { CfnScheduleGroup } from 'aws-cdk-lib/aws-scheduler';
@@ -16,6 +16,7 @@ import { importStep, startImport } from './functions/importer/resource';
 import { dailyTotals, quickLog } from './functions/meals/resource';
 import { reminderDispatch, reminderSync } from './functions/reminders/resource';
 import { sharing } from './functions/sharing/resource';
+import { translateRecipe } from './functions/translate/resource';
 import { storage } from './storage/resource';
 
 const backend = defineBackend({
@@ -32,6 +33,7 @@ const backend = defineBackend({
   reminderSync,
   reminderDispatch,
   sharing,
+  translateRecipe,
 });
 
 // DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
@@ -182,6 +184,27 @@ backend.quickLog.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
 backend.quickLog.resources.lambda.addToRolePolicy(
   new PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: ['*'] }),
 );
+
+// ───────────── F2: recipe translation ─────────────
+// A recipe saved to the book, or edited → both other languages, stored on the recipe.
+const translateFn = backend.translateRecipe.resources.lambda;
+recipeTable.grantReadWriteData(translateFn);
+usageTable.grantReadWriteData(translateFn);
+backend.translateRecipe.addEnvironment('RECIPE_TABLE', recipeTable.tableName);
+backend.translateRecipe.addEnvironment('USAGE_TABLE', usageTable.tableName);
+backend.translateRecipe.addEnvironment('AI_PROVIDER', 'gemini');
+backend.translateRecipe.addEnvironment('AI_EXTRACT_MODEL', 'gemini-3.5-flash-lite'); // a Gemini name: change it with AI_PROVIDER
+backend.translateRecipe.addEnvironment('GEMINI_API_KEY', secret('GEMINI_API_KEY'));
+translateFn.addToRolePolicy(new PolicyStatement({ actions: ['bedrock:InvokeModel'], resources: ['*'] }));
+recipeTable.grantStreamRead(translateFn);
+new EventSourceMapping(dataStack, 'RecipeToTranslation', {
+  target: translateFn,
+  eventSourceArn: recipeTable.tableStreamArn,
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 1, // one slow recipe doesn't hold up or repeat others
+  retryAttempts: 2, // then left for the first tap on the language switch
+  filters: [FilterCriteria.filter({ dynamodb: { NewImage: { status: { S: FilterRule.isEqual('SAVED') } } } })],
+});
 
 // Every MealLog insert, edit or delete → dailyTotals → DailyNutrition (written over AppSync, so open screens refresh).
 const totalsFn = backend.dailyTotals.resources.lambda;

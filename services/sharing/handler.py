@@ -30,11 +30,12 @@ GONE = "This link doesn't work any more. Ask for a new one."
 
 PERSON = "type userId handle name"
 FACTS = "calories proteinG carbsG fatG fiberG sugarG sodiumMg micros"
+VERSIONS = "translations { of language versions { language ingredients groups steps } }"
 CONTENT = (
     "title description cuisine servings totalTimeMin tags dietFlags imageKey "
     "ingredients { raw name canonicalName quantity unit grams gramsEstimated preparation group optional foodItemId } "
     "steps { order text durationMin resource handsOn dependsOn } "
-    f"nutrition {{ perServing {{ {FACTS} }} total {{ {FACTS} }} confidence method unmatched }}"
+    f"nutrition {{ perServing {{ {FACTS} }} total {{ {FACTS} }} confidence method unmatched }} {VERSIONS}"
 )
 LINK = (f"code ownerId sourceRecipeId includesNotes sharer {{ {PERSON} }} originalCreator {{ {PERSON} }} "
         f"snapshot {{ {CONTENT} course prepTimeMin cookTimeMin notes }}")

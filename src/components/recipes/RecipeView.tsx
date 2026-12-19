@@ -1,5 +1,5 @@
 import { ArrowLeft, Leaf, PencilLine } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import { colors, ICON_STROKE, radii, spacing } from '@/theme/tokens';
 import { Checklist } from './Checklist';
 import { stepMeta } from './CookMode';
 import { Dish } from './Dish';
+import { LanguageMenu } from './LanguageMenu';
 
 const BAR = 60; // the cloth's top strip with the round buttons
 const CLOTH = 268;
@@ -91,6 +92,7 @@ export function RecipeView({
   actions,
   footer,
   fresh = [],
+  languages,
   servings,
   onServings,
   ticked,
@@ -105,6 +107,8 @@ export function RecipeView({
   footer: ReactNode;
   /** In-season produce it uses. */
   fresh?: string[];
+  /** The language button, first among the actions: what the ingredients and steps are shown in. */
+  languages?: ComponentProps<typeof LanguageMenu> | null;
   servings: number;
   /** Left out, the servings can't be changed. */
   onServings?: (n: number) => void;
@@ -134,6 +138,7 @@ export function RecipeView({
         <Gingham />
         <RoundButton icon={ArrowLeft} label="Back" onPress={goBack} />
         <View style={{ flex: 1 }} />
+        {languages && <LanguageMenu {...languages} />}
         {actions}
       </View>
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 28 }}>

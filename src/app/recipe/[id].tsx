@@ -24,6 +24,7 @@ import {
   type Recipe,
 } from '@/lib/recipes';
 import { inSeason, regionOf } from '@/lib/seasonal';
+import { useRecipeLanguage } from '@/lib/translate';
 import { useSession } from '@/providers/SessionProvider';
 import { colors } from '@/theme/tokens';
 
@@ -76,6 +77,8 @@ export default function RecipeDetailScreen() {
   const [attempt, setAttempt] = useState(0);
   const recipe = cached ?? fetched;
 
+  const { shown, languages } = useRecipeLanguage(recipe, true);
+
   const region = regionOf(useSession().profile?.homeCuisine);
   const [servings, setServings] = useState<number | null>(null);
   const [ticked, setTicked] = useState<number[]>([]);
@@ -98,7 +101,7 @@ export default function RecipeDetailScreen() {
       .catch((e) => setLoadError(e instanceof Error ? e.message : String(e)));
   }, [cached, id, attempt]);
 
-  if (!recipe)
+  if (!recipe || !shown)
     return (
       <Page top={<TopBar label="Recipe" />}>
         {loadError ? (
@@ -126,7 +129,7 @@ export default function RecipeDetailScreen() {
 
   const draft = recipe.status === 'DRAFT';
   const n = servings ?? recipe.servings;
-  const steps = orderedSteps(recipe);
+  const steps = orderedSteps(shown);
   const complete = !!steps.length && !!recipe.ingredients?.length;
   const tick = (i: number) => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]));
   const log = () => setMealDraft({ date: localDate(), mealType: mealTypeNow(), items: [recipeItem(recipe)], source: 'RECIPE' });
@@ -152,7 +155,8 @@ export default function RecipeDetailScreen() {
   return (
     <View style={{ flex: 1 }}>
       <RecipeView
-        recipe={recipe}
+        recipe={shown}
+        languages={languages}
         credit={attribution(recipe)}
         fresh={inSeason(recipe, localDate(), region)}
         servings={n}
@@ -197,7 +201,7 @@ export default function RecipeDetailScreen() {
           setStep(0);
           toast({ kind: 'success', message: 'Enjoy your meal', action: draft ? undefined : { label: 'Log meal', onPress: log }, durationMs: 6000 });
         }}
-        ingredients={recipe.ingredients ?? []}
+        ingredients={shown.ingredients ?? []}
         factor={n / recipe.servings}
         ticked={ticked}
         onTick={tick}

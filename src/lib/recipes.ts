@@ -15,7 +15,8 @@ import { inSeason } from './seasonal';
  */
 
 export type Recipe = Schema['Recipe']['type'];
-export type IngredientLine = Schema['IngredientLine']['type'];
+/** `translated`: `raw` is in another language than the recipe (src/lib/translate.ts); the other fields still aren't. */
+export type IngredientLine = Schema['IngredientLine']['type'] & { translated?: boolean };
 export type RecipeStep = Schema['RecipeStep']['type'];
 export type Unit = NonNullable<IngredientLine['unit']>;
 export type NutritionFacts = Schema['NutritionFacts']['type'];
@@ -173,6 +174,11 @@ export async function fetchRecipe(id: string): Promise<Recipe | null> {
   if (res.errors?.length) throw new Error(errText(res.errors, "Couldn't open this recipe."));
   if (res.data && same()) upsert(res.data);
   return res.data;
+}
+
+/** Keeps translations the backend just made on the cached recipe. */
+export function putTranslations(id: string, translations: Recipe['translations']) {
+  set({ items: state.items.map((r) => (r.id === id ? { ...r, translations } : r)) });
 }
 
 export function useCachedRecipe(id: string | undefined) {
@@ -436,6 +442,29 @@ export function amountText(quantity: number, unit?: Unit | null) {
   return [formatQuantity(quantity), unit && UNIT_LABEL[unit][quantity > 1 ? 1 : 0]].filter(Boolean).join(' ');
 }
 
+const HINDI_SPOONS: [string, string][] = [
+  ['बड़ा चम्मच', 'बड़े चम्मच'],
+  ['छोटा चम्मच', 'छोटे चम्मच'],
+];
+const LEADING_AMOUNT = new RegExp(
+  `^(?:\\d+(?:\\.\\d+)?${UNICODE}?|${UNICODE})(?:\\s*(?:-|–|to|se|से)\\s*(?:\\d+(?:\\.\\d+)?${UNICODE}?|${UNICODE}))?\\s*`,
+);
+
+/** A translated line with another amount in front: "2 बड़े चम्मच घी" → "4 बड़े चम्मच घी". Null if it doesn't start with one. */
+function withAmount(text: string, unit: Unit, q: number) {
+  const rest = text.replace(LEADING_AMOUNT, '');
+  if (rest === text) return null;
+  let out = rest.replace(/\s*\([^)]*\d[^)]*\)/g, ''); // a weight in brackets was for the first amount
+  for (const forms of [UNIT_LABEL[unit], ...HINDI_SPOONS]) {
+    const now = forms.find((f) => f && out.toLowerCase().startsWith(`${f.toLowerCase()} `) && forms[0] !== forms[1]);
+    if (now) {
+      out = forms[q > 1 ? 1 : 0] + out.slice(now.length);
+      break;
+    }
+  }
+  return `${formatQuantity(q)} ${out}`;
+}
+
 /**
  * The ingredient as it should read at `factor` × the original servings. At ×1 it's the user's own text.
  * Lines without a readable quantity (and "to taste") stay as written.
@@ -443,6 +472,7 @@ export function amountText(quantity: number, unit?: Unit | null) {
 export function scaledIngredient(line: IngredientLine, factor: number) {
   if (factor === 1 || line.quantity == null || !line.unit || line.unit === 'TO_TASTE') return prettyFractions(line.raw);
   const q = roundFor(line.unit, line.quantity * factor);
+  if (line.translated) return withAmount(line.raw, line.unit, q) ?? line.raw;
   const [one, many] = UNIT_LABEL[line.unit];
   const label = q > 1 ? many : one;
   const plural = (line.quantity ?? 0) > 1;

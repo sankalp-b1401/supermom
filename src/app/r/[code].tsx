@@ -9,6 +9,7 @@ import { NotesSection, RecipeView } from '@/components/recipes/RecipeView';
 import { Button, Link, Recovery, Skeleton, Text, toast } from '@/components/ui';
 import type { Recipe } from '@/lib/recipes';
 import { acceptShare, getShared, type SharedRecipe } from '@/lib/share';
+import { useRecipeLanguage } from '@/lib/translate';
 import { colors, radii } from '@/theme/tokens';
 
 /** A shared recipe (supermom://r/<code>): who it's from, the whole recipe, and a button to save a copy. */
@@ -26,8 +27,10 @@ export default function SharedRecipeScreen() {
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, [code]);
   useEffect(load, [load]);
+  // The recipe page only reads the fields a snapshot has too.
+  const { shown, languages } = useRecipeLanguage((shared?.snapshot ?? null) as Recipe | null, false);
 
-  if (!shared)
+  if (!shared || !shown)
     return (
       <Page top={<TopBar label="Shared recipe" />}>
         {error ? (
@@ -73,8 +76,8 @@ export default function SharedRecipeScreen() {
 
   return (
     <RecipeView
-      // The recipe page only reads the fields a snapshot has too.
-      recipe={r as unknown as Recipe}
+      recipe={shown}
+      languages={languages}
       servings={r.servings}
       ticked={ticked}
       onTick={(i) => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]))}

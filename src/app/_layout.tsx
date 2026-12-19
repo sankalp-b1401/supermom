@@ -29,6 +29,7 @@ const FONTS = {
   'DMSans-760': require('@/assets/fonts/DMSans-760.ttf'),
   'Fraunces-580': require('@/assets/fonts/Fraunces-580.ttf'),
   'Fraunces-430': require('@/assets/fonts/Fraunces-430.ttf'),
+  'Baloo2-500': require('@/assets/fonts/Baloo2-500.ttf'),
 };
 
 const navTheme = {
