@@ -4,6 +4,7 @@ import { AppState } from 'react-native';
 
 import nutrientSpec from '../../services/shared/nutrients.json';
 
+import { onAccountChange, sameAccount } from './account';
 import { db, type Schema } from './data';
 import { evaluateGoal, historyStart, localDate, type DayValues, type GoalProgress, type GoalRule } from './goal-progress';
 import { dayNutrients, nutrientsOf, useLoadedDays, type Nutrients } from './meals';
@@ -144,9 +145,12 @@ let loading: Promise<void> | null = null;
 
 /** Loads (or refreshes) goals with everything their progress needs. Runs once at a time. */
 export function loadGoals() {
-  loading ??= (async () => {
+  if (loading) return loading;
+  const same = sameAccount();
+  const run = (async () => {
     try {
       const { userId } = await getCurrentUser();
+      if (!same()) return; // signed out, or someone else is in now
       if (state.ownerId !== userId) state = { ...empty, ownerId: userId };
       if (state.status !== 'ready') set({ status: 'loading', error: null });
       const goals = await allPages<Goal>(
@@ -156,6 +160,7 @@ export function loadGoals() {
       goals.sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
       const habits = goals.filter((g) => g.kind === 'HABIT');
       const [daily, ...checks] = await Promise.all([loadDaily(userId, goals), ...habits.map(loadCheckIns)]);
+      if (!same()) return;
       set({
         goals,
         daily,
@@ -164,13 +169,19 @@ export function loadGoals() {
         error: null,
       });
     } catch (e) {
-      set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+      if (same()) set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
     } finally {
-      loading = null;
+      if (same()) loading = null;
     }
   })();
-  return loading;
+  loading = run;
+  return run;
 }
+
+onAccountChange(() => {
+  loading = null;
+  set(empty);
+});
 
 /** The time now, refreshed each minute and when the app comes back, so progress follows the clock and midnight. */
 export function useNow() {
@@ -235,9 +246,11 @@ export function useGoals() {
 }
 
 export async function saveGoal(input: GoalInput, id?: string) {
+  const same = sameAccount();
   const res = id ? await db().models.Goal.update({ id, ...input }) : await db().models.Goal.create(input);
   if (!res.data) throw new Error(errText(res.errors, "Couldn't save the goal."));
   const goal = res.data;
+  if (!same()) return goal;
   set({ goals: id ? state.goals.map((g) => (g.id === id ? goal : g)) : [...state.goals, goal] });
   // A new period or nutrient may need more history than was loaded.
   void loadGoals();
@@ -259,6 +272,7 @@ export async function deleteGoal(id: string) {
   }
 }
 
+/** Changes a habit's check-ins here. (After a switch of account this only leaves an entry no goal uses.) */
 const setChecks = (goalId: string, change: (list: CheckIn[]) => CheckIn[]) =>
   set({ checkIns: { ...state.checkIns, [goalId]: change(state.checkIns[goalId] ?? []) } });
 

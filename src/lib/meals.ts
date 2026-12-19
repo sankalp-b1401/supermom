@@ -2,6 +2,7 @@ import { getCurrentUser } from 'aws-amplify/auth';
 import { remove } from 'aws-amplify/storage';
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { onAccountChange, sameAccount } from './account';
 import { db, type Schema } from './data';
 import { addDays, localDate } from './goal-progress';
 import { uploadForImport } from './imports';
@@ -201,8 +202,10 @@ async function owner() {
 
 /** Loads (or refreshes) one day. What's already shown stays while it loads. */
 export async function loadDay(date: string) {
+  const same = sameAccount();
   try {
     const ownerId = await owner();
+    if (!same()) return;
     if (state.days[date]?.status !== 'ready') setDay(date, { status: 'loading' });
     const logs: MealLog[] = [];
     let nextToken: string | null | undefined;
@@ -215,7 +218,7 @@ export async function loadDay(date: string) {
       logs.push(...res.data.filter(Boolean));
       nextToken = res.nextToken;
     } while (nextToken);
-    if (state.ownerId !== ownerId) return;
+    if (!same()) return;
     // The index can lag a save by a moment: keep what was saved here in the last few seconds.
     const recent = (state.days[date]?.logs ?? []).filter(
       (l) => savedAt.has(l.id) && Date.now() - savedAt.get(l.id)! < 5000,
@@ -227,12 +230,17 @@ export async function loadDay(date: string) {
       error: undefined,
     });
   } catch (e) {
-    setDay(date, { status: 'error', error: e instanceof Error ? e.message : String(e) });
+    if (same()) setDay(date, { status: 'error', error: e instanceof Error ? e.message : String(e) });
   }
 }
 
 const savedAt = new Map<string, number>();
 const deleted = new Set<string>();
+
+onAccountChange(() => {
+  state = { ownerId: null, days: {} };
+  listeners.forEach((l) => l());
+});
 
 /** One day's meals, loaded when the screen opens. */
 export function useMealDay(date: string) {
@@ -277,6 +285,7 @@ function cleanItem(i: MealItem): MealItem {
 
 /** Saves a new meal, or the changes to a saved one. */
 export async function saveMeal(draft: MealDraft) {
+  const same = sameAccount();
   await owner();
   const items = draft.items.map(cleanItem);
   const before = draft.id ? Object.values(state.days).flatMap((d) => d.logs).find((l) => l.id === draft.id) : undefined;
@@ -294,6 +303,7 @@ export async function saveMeal(draft: MealDraft) {
     : await db().models.MealLog.create(fields);
   if (!res.data) throw new Error(errText(res.errors, "Couldn't save the meal."));
   const saved = res.data;
+  if (!same()) return saved;
   savedAt.set(saved.id, Date.now());
   if (before) setDay(before.date, { logs: state.days[before.date].logs.filter((l) => l.id !== saved.id) });
   setDay(saved.date, { logs: [...(state.days[saved.date]?.logs ?? []), saved] });

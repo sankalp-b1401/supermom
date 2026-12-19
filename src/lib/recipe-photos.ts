@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 import { toast } from '@/components/ui';
 
+import { onAccountChange } from './account';
+
 /**
  * Recipe cover photos. Stored at recipe-photos/{identityId}/… (owner writes, any signed-in user reads);
  * Recipe.imageKey holds that path. Sample recipes use "sample:<slug>" instead (see sample-photos.ts).
@@ -50,6 +52,7 @@ export function deleteRecipePhoto(key: string | null | undefined) {
 // Signed URLs last an hour; keep them so lists don't re-sign on every render.
 const urls = new Map<string, { url: string; until: number }>();
 const EXPIRES_S = 60 * 60;
+onAccountChange(() => urls.clear());
 
 export async function recipePhotoUrl(key: string) {
   const hit = urls.get(key);

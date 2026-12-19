@@ -1,6 +1,7 @@
 import { getCurrentUser } from 'aws-amplify/auth';
 import { useSyncExternalStore } from 'react';
 
+import { onAccountChange, sameAccount } from './account';
 import { db, type Schema } from './data';
 import { deviceTimezone } from './profile';
 
@@ -132,26 +133,39 @@ async function fetchMine(ownerId: string) {
 let loading: Promise<void> | null = null;
 
 export function loadReminders() {
-  loading ??= (async () => {
+  if (loading) return loading;
+  const same = sameAccount();
+  const run = (async () => {
     try {
       const { userId } = await getCurrentUser();
+      if (!same()) return; // signed out, or someone else is in now
       if (state.ownerId !== userId) state = { ...empty, ownerId: userId };
       if (state.status !== 'ready') set({ status: 'loading', error: null });
-      set({ items: await fetchMine(userId), status: 'ready', error: null });
+      const items = await fetchMine(userId);
+      if (!same()) return;
+      set({ items, status: 'ready', error: null });
       void followTimezone();
     } catch (e) {
-      set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+      if (same()) set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
     } finally {
-      loading = null;
+      if (same()) loading = null;
     }
   })();
-  return loading;
+  loading = run;
+  return run;
 }
+
+onAccountChange(() => {
+  loading = null;
+  set(empty);
+});
 
 /** Travelled? "6 pm" should mean 6 pm here, so active reminders move to this phone's time zone. */
 async function followTimezone() {
   const tz = deviceTimezone();
+  const same = sameAccount();
   for (const r of state.items) {
+    if (!same()) return;
     if (r.timezone === tz || !r.enabled || r.schedule.type === 'ONCE') continue;
     await saveReminder(r).catch(() => undefined); // tried again on the next load
   }
@@ -159,6 +173,7 @@ async function followTimezone() {
 
 export async function saveReminder(d: ReminderDraft) {
   const s = d.schedule;
+  const same = sameAccount();
   const res = await db().mutations.saveReminder({
     id: d.id,
     goalId: d.goalId,
@@ -180,6 +195,7 @@ export async function saveReminder(d: ReminderDraft) {
   });
   if (!res.data) throw new Error(errText(res.errors, "Couldn't save the reminder."));
   const saved = res.data as Reminder;
+  if (!same()) return saved;
   const known = state.items.some((r) => r.id === saved.id);
   set({ items: known ? state.items.map((r) => (r.id === saved.id ? saved : r)) : [...state.items, saved] });
   return saved;

@@ -4,6 +4,7 @@
  */
 import { getCurrentUser } from 'aws-amplify/auth';
 
+import { onAccountChange, sameAccount } from './account';
 import { SAMPLE_PREFIX, sampleSlug } from './sample-photos';
 import { cachedRecipes, createRecipe, deleteRecipe, loadAllPages, loadFirstPage, parseIngredient, type RecipeInput } from './recipes';
 
@@ -101,12 +102,15 @@ function toInput(s: Sample): RecipeInput {
 
 /** Kept on globalThis so a Metro hot reload of this file can't start a second, overlapping run. */
 const g = globalThis as { __sampleSync?: Promise<void> };
+onAccountChange(() => {
+  g.__sampleSync = undefined;
+});
 
 /** One fixed id per account and dish, so the backend itself refuses a second copy. */
 const sampleId = (userId: string, title: string) => `sample-${userId}-${sampleSlug(title)}`;
 
 /**
- * Development only, once per app start: makes the book hold exactly one copy of each of the 5 sample recipes.
+ * Development only, once per app start and account: makes the book hold exactly one copy of each of the 5 sample recipes.
  * Re-reads the whole book from the server, deletes any other recipe tagged "sample" (older "for guests" copies,
  * dropped dishes, duplicates) and adds whichever of the 5 are missing. Recipes you typed in yourself are never
  * touched.
@@ -120,6 +124,7 @@ export function syncSampleRecipes() {
 }
 
 async function runSync() {
+  const same = sameAccount();
   const { userId } = await getCurrentUser();
   await loadFirstPage();
   await loadAllPages();
@@ -131,6 +136,7 @@ async function runSync() {
   const seen = new Set<string>();
   let changed = false;
   for (const r of samples) {
+    if (!same()) return;
     if (wanted.has(r.title) && !seen.has(r.title)) {
       seen.add(r.title);
       continue;
@@ -139,6 +145,7 @@ async function runSync() {
     changed = true;
   }
   for (const x of SAMPLES) {
+    if (!same()) return;
     if (seen.has(x.title)) continue;
     try {
       await createRecipe(toInput(x), sampleId(userId, x.title));

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentUser } from 'aws-amplify/auth';
 import { useEffect, useSyncExternalStore } from 'react';
 
+import { onAccountChange, sameAccount } from './account';
 import { db } from './data';
 import { DONE, type ImportMode } from './imports';
 import { deleteRecipe, fetchRecipe } from './recipes';
@@ -56,13 +57,21 @@ const setOpen = (mode: ImportMode, on: boolean) => {
   listeners.forEach((l) => l());
 };
 
+onAccountChange(() => {
+  open = {};
+  loaded = false;
+  listeners.forEach((l) => l());
+});
+
 async function refresh() {
+  const same = sameAccount();
   const user = await uid();
   const next: Open = {};
   if (user) {
     const found = await AsyncStorage.multiGet(MODES.map((m) => key(user, m)));
     found.forEach(([, v], i) => v && (next[MODES[i]] = true));
   }
+  if (!same()) return;
   open = next;
   loaded = true;
   listeners.forEach((l) => l());

@@ -6,6 +6,7 @@ import { AppState, Linking, Platform } from 'react-native';
 
 import { toast } from '@/components/ui';
 
+import { onAccountChange } from './account';
 import { db } from './data';
 import { checkIn, loadGoals } from './goals';
 import { snoozeReminder } from './reminders';
@@ -79,6 +80,9 @@ function prepare() {
 }
 
 let token: string | null = null; // registered for whoever is signed in now
+onAccountChange(() => {
+  token = null; // the next person registers this phone for themselves
+});
 
 /** Tells the backend to send this person's reminders to this phone. */
 async function register() {

@@ -1,6 +1,7 @@
 import { getCurrentUser } from 'aws-amplify/auth';
 import { useSyncExternalStore } from 'react';
 
+import { onAccountChange, sameAccount } from './account';
 import { db, type Schema } from './data';
 import { inSeason } from './seasonal';
 
@@ -93,11 +94,14 @@ async function fetchPage(ownerId: string, nextToken: string | null) {
 
 /** Load (or reload) the first page. Clears the cache if a different user is signed in. */
 export async function loadFirstPage() {
-  const { userId } = await getCurrentUser();
+  const same = sameAccount();
+  const userId = (await getCurrentUser().catch(() => null))?.userId;
+  if (!userId || !same()) return; // signed out meanwhile
   if (state.ownerId !== userId) state = { ...empty, ownerId: userId };
   set({ status: state.items.length ? 'loadingMore' : 'loading', error: null });
   try {
     const page = await fetchPage(userId, null);
+    if (!same()) return;
     set({
       items: bookOrder(page.items),
       nextToken: page.nextToken,
@@ -109,7 +113,7 @@ export async function loadFirstPage() {
     // favourites-first holds for the whole book (books are small; plan F2 keeps search on the device too).
     if (page.nextToken) void loadAllPages();
   } catch (e) {
-    set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+    if (same()) set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
   }
 }
 
@@ -117,10 +121,11 @@ export async function loadFirstPage() {
 export function loadNextPage() {
   if (pending || state.loadedAll || !state.ownerId || state.status === 'loading') return pending ?? Promise.resolve();
   const ownerId = state.ownerId;
+  const same = sameAccount();
   set({ status: 'loadingMore' });
-  pending = fetchPage(ownerId, state.nextToken)
+  const run = fetchPage(ownerId, state.nextToken)
     .then((page) => {
-      if (state.ownerId !== ownerId) return;
+      if (!same()) return;
       const seen = new Set(state.items.map((r) => r.id));
       set({
         items: bookOrder([...state.items, ...page.items.filter((r) => !seen.has(r.id))]),
@@ -130,16 +135,20 @@ export function loadNextPage() {
       });
       void backfillNutrition(page.items);
     })
-    .catch((e) => set({ status: 'error', error: e instanceof Error ? e.message : String(e) }))
+    .catch((e) => {
+      if (same()) set({ status: 'error', error: e instanceof Error ? e.message : String(e) });
+    })
     .finally(() => {
-      pending = null;
+      if (pending === run) pending = null;
     });
-  return pending;
+  pending = run;
+  return run;
 }
 
 /** Load every remaining page (used while searching or filtering, so results cover the whole book). */
 export async function loadAllPages() {
-  while (!state.loadedAll && state.status !== 'error') {
+  const same = sameAccount();
+  while (same() && state.ownerId && !state.loadedAll && state.status !== 'error' && state.status !== 'loading') {
     await loadNextPage();
   }
 }
@@ -159,9 +168,10 @@ export async function getRecipe(id: string): Promise<Recipe | null> {
 
 /** Always reads the recipe from the server (after the backend changed it) and refreshes the cache. */
 export async function fetchRecipe(id: string): Promise<Recipe | null> {
+  const same = sameAccount();
   const res = await db().models.Recipe.get({ id });
   if (res.errors?.length) throw new Error(errText(res.errors, "Couldn't open this recipe."));
-  if (res.data) upsert(res.data);
+  if (res.data && same()) upsert(res.data);
   return res.data;
 }
 
@@ -177,10 +187,11 @@ export function useCachedRecipe(id: string | undefined) {
  * the recipe keeps its old (or no) nutrition until the next save, so it is logged, not shown.
  */
 export function refreshNutrition(id: string) {
+  const same = sameAccount();
   return db()
     .mutations.computeNutrition({ recipeId: id })
     .then((res) => {
-      if (res.data) upsert(res.data as Recipe);
+      if (res.data && same()) upsert(res.data as Recipe);
       else if (res.errors?.length) console.warn('computeNutrition:', errText(res.errors, 'failed'));
     })
     .catch((e) => console.warn('computeNutrition:', e instanceof Error ? e.message : e));
@@ -194,25 +205,30 @@ const backfilled = new Set<string>();
  * its result. Asks once per app session, a few at a time, as recipes load.
  */
 async function backfillNutrition(list: Recipe[]) {
+  const same = sameAccount();
   const todo = list.filter((r) => !r.nutrition?.total && !backfilled.has(r.id) && r.ingredients?.length);
   todo.forEach((r) => backfilled.add(r.id));
-  for (let i = 0; i < todo.length; i += 3) {
+  for (let i = 0; i < todo.length && same(); i += 3) {
     await Promise.all(todo.slice(i, i + 3).map((r) => refreshNutrition(r.id)));
   }
 }
 
 /** Saves a new recipe. `id` is only for fixed ids (development samples); normally the backend picks one. */
 export async function createRecipe(input: RecipeInput, id?: string) {
+  const same = sameAccount();
   const res = await db().models.Recipe.create(id ? { ...input, id } : input);
   if (!res.data) throw new Error(errText(res.errors, "Couldn't save the recipe."));
+  if (!same()) return res.data;
   upsert(res.data);
   void refreshNutrition(res.data.id);
   return res.data;
 }
 
 export async function updateRecipe(id: string, changes: Partial<RecipeInput>) {
+  const same = sameAccount();
   const res = await db().models.Recipe.update({ id, ...changes });
   if (!res.data) throw new Error(errText(res.errors, "Couldn't save your changes."));
+  if (!same()) return res.data;
   upsert(res.data);
   // Only what changes the numbers: a favourite toggle or a title edit doesn't need a new calculation.
   if ('ingredients' in changes || 'servings' in changes) void refreshNutrition(id);
@@ -232,6 +248,12 @@ export function noteOpened(id: string) {
 }
 export const recentlyOpened = () =>
   opened.flatMap((id) => state.items.filter((r) => r.id === id && r.status !== 'DRAFT'));
+
+onAccountChange(() => {
+  opened = [];
+  pending = null;
+  set(empty);
+});
 
 export function toggleFavourite(r: Recipe) {
   return updateRecipe(r.id, { isFavorite: !r.isFavorite });

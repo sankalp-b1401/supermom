@@ -3,6 +3,7 @@ import { Hub } from 'aws-amplify/utils';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { toast } from '@/components/ui';
+import { sameAccount, setAccount } from '@/lib/account';
 import { authErrorMessage } from '@/lib/auth-errors';
 import { unregisterPhone } from '@/lib/notifications';
 import { loadOrCreateProfile, type Profile } from '@/lib/profile';
@@ -36,18 +37,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      await getCurrentUser();
+      setAccount((await getCurrentUser()).userId); // empties everything kept for whoever was here before
     } catch {
+      setAccount(null);
       setProfile(null);
       setProfileError(null);
       setStatus('signedOut');
       return;
     }
+    const same = sameAccount();
     try {
       const p = await loadOrCreateProfile();
+      if (!same()) return; // signed out while it loaded
       setProfile(p);
       setProfileError(null);
     } catch (err) {
+      if (!same()) return;
       setProfileError(authErrorMessage(err));
     }
     setStatus('signedIn');
@@ -63,6 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           refresh();
           break;
         case 'signedOut':
+          setAccount(null);
           setProfile(null);
           setProfileError(null);
           setStatus('signedOut');
