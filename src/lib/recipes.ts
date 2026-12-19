@@ -499,14 +499,12 @@ export function scaleFacts(f: NutritionFacts | null | undefined, factor: number)
   };
 }
 
-/** "Created by Nani · shared by @aarav", or null for your own recipes. */
+/** The one credit line: who shared it with you ("Shared by @aarav"), or else who it's from; null for your own. */
 export function attribution(r: Pick<Recipe, 'creator' | 'sharedBy'>) {
-  const parts: string[] = [];
-  const c = r.creator;
-  if (c && c.type !== 'SELF') parts.push(`Created by ${c.type === 'AI' ? 'Supermom' : c.name}`);
   const s = r.sharedBy;
-  if (s) parts.push(`shared by ${s.handle ? `@${s.handle}` : s.name}`);
-  return parts.length ? parts.join(' · ') : null;
+  if (s) return `Shared by ${s.handle ? `@${s.handle}` : s.name}`;
+  const c = r.creator;
+  return c && c.type !== 'SELF' ? `From ${c.type === 'AI' ? 'Supermom' : c.name}` : null;
 }
 
 // ───────────────────────── search & filters ─────────────────────────

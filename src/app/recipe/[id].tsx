@@ -128,10 +128,6 @@ export default function RecipeDetailScreen() {
   const n = servings ?? recipe.servings;
   const steps = orderedSteps(recipe);
   const complete = !!steps.length && !!recipe.ingredients?.length;
-  const c = recipe.creator;
-  const from = c && c.type !== 'SELF' ? `From ${c.type === 'AI' ? 'Supermom' : c.name}` : null;
-  const shared = recipe.sharedBy && `shared by ${recipe.sharedBy.handle ? `@${recipe.sharedBy.handle}` : recipe.sharedBy.name}`;
-  const credit = [from, shared].filter(Boolean).join(' · ');
   const tick = (i: number) => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]));
   const log = () => setMealDraft({ date: localDate(), mealType: mealTypeNow(), items: [recipeItem(recipe)], source: 'RECIPE' });
   const edit = () => router.push({ pathname: '/recipe/edit', params: { id: recipe.id } });
@@ -157,7 +153,7 @@ export default function RecipeDetailScreen() {
     <View style={{ flex: 1 }}>
       <RecipeView
         recipe={recipe}
-        credit={credit}
+        credit={attribution(recipe)}
         fresh={inSeason(recipe, localDate(), region)}
         servings={n}
         onServings={setServings}

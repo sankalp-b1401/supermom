@@ -55,9 +55,8 @@ export default function SharedRecipeScreen() {
     );
 
   const r = shared.snapshot;
-  const { creator, sharer } = shared;
+  const { sharer } = shared;
   const by = sharer.handle ? `@${sharer.handle}` : sharer.name;
-  const credit = creator.type === 'AI' ? 'From Supermom' : `From ${creator.name}`;
 
   const open = (id: string) => router.replace({ pathname: '/recipe/[id]', params: { id } });
   const add = async () => {
@@ -76,7 +75,6 @@ export default function SharedRecipeScreen() {
     <RecipeView
       // The recipe page only reads the fields a snapshot has too.
       recipe={r as unknown as Recipe}
-      credit={credit}
       servings={r.servings}
       ticked={ticked}
       onTick={(i) => setTicked((t) => (t.includes(i) ? t.filter((x) => x !== i) : [...t, i]))}
