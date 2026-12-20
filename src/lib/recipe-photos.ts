@@ -8,10 +8,13 @@ import { onAccountChange } from './account';
 
 /**
  * Recipe cover photos. Stored at recipe-photos/{identityId}/… (owner writes, any signed-in user reads);
- * Recipe.imageKey holds that path. Sample recipes use "sample:<slug>" instead (see sample-photos.ts).
+ * Recipe.imageKey holds that path. A recipe saved with its photo skipped gets a picture made by the backend, under
+ * recipe-photos/generated/ (services/recipe_images). Sample recipes use "sample:<slug>" instead (see sample-photos.ts).
  */
 export const PHOTO_PREFIX = 'recipe-photos/';
 export const isStoredPhoto = (key: string | null | undefined): key is string => !!key?.startsWith(PHOTO_PREFIX);
+/** A picture made by AI, or a shared copy of one. Nobody's own photo, and never proof of what was cooked or eaten. */
+export const isMadePicture = (key: string | null | undefined) => /^recipe-photos\/(shared\/)?generated\//.test(key ?? '');
 
 export type PickedPhoto = { uri: string; mimeType?: string | null };
 
@@ -44,9 +47,9 @@ export async function uploadRecipePhoto(photo: PickedPhoto) {
   return path;
 }
 
-/** Best effort: drop a replaced photo. A failure only leaves an orphan file. */
+/** Best effort: drop a replaced photo. A failure only leaves an orphan file. The backend drops the pictures it made. */
 export function deleteRecipePhoto(key: string | null | undefined) {
-  if (isStoredPhoto(key)) void remove({ path: key }).catch(() => {});
+  if (isStoredPhoto(key) && !isMadePicture(key)) void remove({ path: key }).catch(() => {});
 }
 
 // Signed URLs last an hour; keep them so lists don't re-sign on every render.

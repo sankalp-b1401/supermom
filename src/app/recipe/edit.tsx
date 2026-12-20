@@ -44,7 +44,9 @@ import {
   getRecipe,
   parseIngredient,
   parseMinutes,
+  photoChoice,
   updateRecipe,
+  waitForPicture,
   type IngredientLine,
   type Recipe,
   type RecipeInput,
@@ -74,9 +76,13 @@ const toInt = (s: string) => {
 
 const lowerFirst = (s: string) => s[0].toLowerCase() + s.slice(1);
 
-/** The recipe form, in four sections: write a new recipe, edit one, or review an imported draft (`from=book`: opened from the cookbook). */
+/** The recipe form, in four sections: write a new recipe, edit one, or review an imported draft (`from=book`: opened from the cookbook; `photo=skipped`: they tapped Skip photo just before). */
 export default function RecipeFormScreen() {
-  const { id, from } = useLocalSearchParams<{ id?: string; from?: string }>();
+  const { id, from, photo } = useLocalSearchParams<{
+    id?: string;
+    from?: string;
+    photo?: string;
+  }>();
   const { profile } = useSession();
   const [original, setOriginal] = useState<Recipe | null>(null);
   const [loading, setLoading] = useState(!!id);
@@ -98,6 +104,7 @@ export default function RecipeFormScreen() {
   const [notes, setNotes] = useState("");
   const [imageKey, setImageKey] = useState<string | null>(null); // the saved photo (Storage key or sample:…)
   const [picked, setPicked] = useState<PickedPhoto | null>(null); // a new photo, uploaded on save
+  const [offered, setOffered] = useState(false); // a photo was picked here, even if it was removed again
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<Tab>("details");
@@ -190,6 +197,12 @@ export default function RecipeFormScreen() {
       return () => sub.remove();
     }, []),
   );
+  const pick = async (camera: boolean) => {
+    const p = await pickRecipePhoto(camera);
+    if (!p) return;
+    setPicked(p);
+    setOffered(true);
+  };
   const show = (t: Tab) => {
     setTab(t);
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -271,11 +284,23 @@ export default function RecipeFormScreen() {
 
     setSaving(true);
     try {
-      input.imageKey = picked ? await uploadRecipePhoto(picked) : imageKey;
-      const oldKey = original?.imageKey;
-      if (oldKey && oldKey !== input.imageKey) deleteRecipePhoto(oldKey);
+      // Their own photo wins: say so before it uploads, in case a picture is being made for this recipe.
+      if (picked && original?.photoChoice === "SKIPPED")
+        await updateRecipe(original.id, photoChoice("PROVIDED"));
+      const skipped =
+        isDraft && photo === "skipped" && !offered && !imageKey && !picked;
+      Object.assign(
+        input,
+        photoChoice(skipped ? "SKIPPED" : offered ? "PROVIDED" : null),
+      );
+      const oldKey = original?.imageKey ?? null;
+      const newKey = picked ? await uploadRecipePhoto(picked) : imageKey;
+      // Sent only when they changed it: a picture may have arrived since this form was opened.
+      if (newKey !== oldKey) input.imageKey = newKey;
       if (original) {
         await updateRecipe(original.id, input);
+        if (oldKey && oldKey !== newKey) deleteRecipePhoto(oldKey);
+        if (skipped) void waitForPicture(original.id);
         if (isDraft) void forgetRecipe(original.id); // an unfinished add-recipe chat about it is finished now
         if (isDraft && from === "book")
           router.replace({
@@ -516,7 +541,7 @@ export default function RecipeFormScreen() {
                     icon={Camera}
                     grow
                     onPress={() =>
-                      void pickRecipePhoto(true).then((p) => p && setPicked(p))
+                      void pick(true)
                     }
                   />
                   <Button
@@ -525,7 +550,7 @@ export default function RecipeFormScreen() {
                     icon={Images}
                     grow
                     onPress={() =>
-                      void pickRecipePhoto(false).then((p) => p && setPicked(p))
+                      void pick(false)
                     }
                   />
                 </Pair>

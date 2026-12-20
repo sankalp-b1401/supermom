@@ -1,6 +1,7 @@
 import { getCurrentUser } from 'aws-amplify/auth';
 import { useSyncExternalStore } from 'react';
 
+import outputs from '../../amplify_outputs.json';
 import { onAccountChange, sameAccount } from './account';
 import { db, type Schema } from './data';
 import { inSeason } from './seasonal';
@@ -228,6 +229,32 @@ export async function createRecipe(input: RecipeInput, id?: string) {
   upsert(res.data);
   void refreshNutrition(res.data.id);
   return res.data;
+}
+
+/**
+ * What the cook did about a photo, sent with the save: SKIPPED only when they tapped Skip, PROVIDED once they picked one
+ * (even if it didn't upload). The first save of a recipe as SKIPPED is what makes the backend draw a picture. Empty while
+ * the backend doesn't know the field yet, so saving works before it is deployed.
+ */
+export function photoChoice(choice: 'SKIPPED' | 'PROVIDED' | null): Pick<Partial<RecipeInput>, 'photoChoice'> {
+  const known = 'photoChoice' in outputs.data.model_introspection.models.Recipe.fields;
+  return choice && known ? { photoChoice: choice } : {};
+}
+
+const PICTURE_WAITS_S = [8, 6, 6, 8, 10, 15, 20, 30, 45, 60];
+/** After a save with the photo skipped: looks for the picture for about three minutes and puts it on every screen. If it
+ * takes longer, or the app closes, it's there the next time the book loads. */
+export async function waitForPicture(id: string) {
+  const same = sameAccount();
+  for (const s of PICTURE_WAITS_S) {
+    await new Promise((done) => setTimeout(done, s * 1000));
+    const before = state.items.find((r) => r.id === id);
+    if (!same() || !before || before.imageKey) return;
+    const imageKey = (await db().models.Recipe.get({ id }).catch(() => null))?.data?.imageKey;
+    if (!imageKey || !same()) continue;
+    set({ items: state.items.map((r) => (r.id === id && !r.imageKey ? { ...r, imageKey } : r)) });
+    return;
+  }
 }
 
 export async function updateRecipe(id: string, changes: Partial<RecipeInput>) {

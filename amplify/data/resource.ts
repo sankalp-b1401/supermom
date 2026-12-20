@@ -167,6 +167,8 @@ const schema = a
 
     // ───────────── F2: recipe book ─────────────
     RecipeStatus: a.enum(['DRAFT', 'SAVED']),
+    /** What the cook did when asked for a photo. Null: they weren't asked, or an older app saved it. */
+    PhotoChoice: a.enum(['SKIPPED', 'PROVIDED']),
     DietFlag: a.enum(['VEGETARIAN', 'VEGAN', 'EGG', 'GLUTEN_FREE', 'DAIRY_FREE', 'JAIN', 'NUT_FREE']),
 
     Recipe: a
@@ -192,6 +194,8 @@ const schema = a
         source: a.ref('SourceRef'), // on a saved share: type SHARED, shareCode, originRecipeId
         sharedFromCode: a.string(), // on a saved share: the ShareLink code (indexed, so saving twice finds the copy)
         imageKey: a.string(),
+        // Sent with the save. First saved with SKIPPED and no imageKey → the backend makes a picture (services/recipe_images).
+        photoChoice: a.ref('PhotoChoice'),
         isFavorite: a.boolean().default(false),
         timesCooked: a.integer().default(0),
         lastCookedAt: a.datetime(),
@@ -427,6 +431,7 @@ const schema = a
         imports: a.integer().default(0),
         quickLogs: a.integer().default(0),
         translations: a.integer().default(0),
+        recipeImages: a.integer().default(0),
         tokensIn: a.integer().default(0),
         tokensOut: a.integer().default(0),
         ttl: a.integer(),

@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FOOTER_SHADOW, goBack } from '@/components/Page';
 import { Chip, Chips, Gingham, Link, RoundButton, Stepper, Text, toast, useToastAbove } from '@/components/ui';
+import { isMadePicture } from '@/lib/recipe-photos';
 import { caloriesPerServing, formatMinutes, totalTime, type NutritionFacts, type Recipe, type RecipeStep } from '@/lib/recipes';
 import { colors, ICON_STROKE, radii, spacing } from '@/theme/tokens';
 
@@ -151,6 +152,11 @@ export function RecipeView({
             <Gingham from={bar} />
           </View>
           <Dish title={recipe.title} imageKey={recipe.imageKey} size={248} shadow="hero" style={{ marginBottom: 14 }} />
+          {isMadePicture(recipe.imageKey) && (
+            <Text variant="small" color="muted" align="center">
+              Picture made by AI
+            </Text>
+          )}
           {!!(credit || kind) && (
             <Text variant="eyebrow" align="center">
               {[credit, kind].filter(Boolean).join(' / ')}

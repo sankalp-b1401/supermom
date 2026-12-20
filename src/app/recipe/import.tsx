@@ -54,10 +54,13 @@ import {
   deleteRecipe,
   fetchRecipe,
   formatMinutes,
+  photoChoice,
   prettyFractions,
   refreshNutrition,
   totalTime,
   updateRecipe,
+  useCachedRecipe,
+  waitForPicture,
   type Recipe,
 } from '@/lib/recipes';
 import { radii } from '@/theme/tokens';
@@ -114,7 +117,10 @@ type Stored = {
   changed: boolean;
   turn?: number | null;
   source?: Source;
+  photo?: PhotoAnswer;
 };
+/** PROVIDED from the moment they pick a photo, even if it doesn't upload. SKIPPED only by tapping Skip photo. */
+type PhotoAnswer = 'SKIPPED' | 'PROVIDED' | null;
 
 const READING: Record<Source, string> = {
   voice: 'Listening to your voice note',
@@ -180,6 +186,8 @@ export default function ImportRecipeScreen() {
   const [busy, setBusy] = useState(false); // sending an answer or a photo
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false); // answers changed amounts or servings → recalculate nutrition
+  const [photoAnswer, setPhotoAnswer] = useState<PhotoAnswer>(null);
+  const picture = useCachedRecipe(recipe?.id)?.imageKey ?? recipe?.imageKey; // a made picture arrives after the save
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const methods = useMethods();
@@ -341,13 +349,13 @@ export default function ImportRecipeScreen() {
         jobId: jobId.current,
         recipeId: recipe?.id ?? null,
         savedAt: Date.now(),
-        state: { phase, questions, skipped: [...skipped.current], changed, turn, source } satisfies Stored,
+        state: { phase, questions, skipped: [...skipped.current], changed, turn, source, photo: photoAnswer } satisfies Stored,
       });
     } else if (persisted.current) {
       persisted.current = false;
       void clearSession(m, chatId.current);
     }
-  }, [phase, questions, changed, recipe, job, turn, source]);
+  }, [phase, questions, changed, recipe, job, turn, source, photoAnswer]);
 
   /** Pick up the unfinished import for this button, as it was. */
   async function resume(m: ImportMode) {
@@ -363,6 +371,7 @@ export default function ImportRecipeScreen() {
     jobId.current = s.jobId ?? null;
     persisted.current = true;
     skipped.current = new Set(st.skipped);
+    setPhotoAnswer(st.photo ?? null);
     setSource(from);
     setChanged(st.changed);
     setQuestions(st.questions);
@@ -406,6 +415,7 @@ export default function ImportRecipeScreen() {
     setPhotos([]);
     setBusy(false);
     setChanged(false);
+    setPhotoAnswer(null);
     setRecording(false);
     skipped.current.clear();
     mode.current = null;
@@ -472,10 +482,11 @@ export default function ImportRecipeScreen() {
     if (!recipe) return;
     const photo = await pickRecipePhoto(camera);
     if (!photo) return; // cancelled: let them choose again
+    setPhotoAnswer('PROVIDED');
     setBusy(true);
     try {
       const imageKey = await uploadRecipePhoto(photo);
-      await updateRecipe(recipe.id, { imageKey });
+      await updateRecipe(recipe.id, { imageKey, ...photoChoice('PROVIDED') });
       setRecipe({ ...recipe, imageKey });
       setNote(null);
       setPhase('review');
@@ -493,7 +504,8 @@ export default function ImportRecipeScreen() {
     if (!recipe) return;
     setSaving(true);
     try {
-      await updateRecipe(recipe.id, { status: 'SAVED', missingFields: [] });
+      await updateRecipe(recipe.id, { status: 'SAVED', missingFields: [], ...photoChoice(photoAnswer) });
+      if (photoAnswer === 'SKIPPED') void waitForPicture(recipe.id);
       if (changed) void refreshNutrition(recipe.id);
       finish({ ...recipe, status: 'SAVED', missingFields: [] });
     } catch (e) {
@@ -508,7 +520,7 @@ export default function ImportRecipeScreen() {
     if (turn == null && questions.length !== clean(recipe.missingFields).length)
       await updateRecipe(recipe.id, { missingFields: questions }).catch(() => {});
     reviewing.current = true;
-    router.push({ pathname: '/recipe/edit', params: { id: recipe.id } });
+    router.push({ pathname: '/recipe/edit', params: { id: recipe.id, ...(photoAnswer === 'SKIPPED' && { photo: 'skipped' }) } });
   }
   // Back from the form: saved there → saved; backed out → stay on the review; deleted there → start again.
   useFocusEffect(
@@ -810,6 +822,7 @@ export default function ImportRecipeScreen() {
                 disabled={busy}
                 onPress={() => {
                   setNote(null);
+                  setPhotoAnswer((was) => (recipe?.imageKey ? 'PROVIDED' : (was ?? 'SKIPPED')));
                   setPhase('review');
                 }}
               />
@@ -880,7 +893,7 @@ export default function ImportRecipeScreen() {
               <Link title="Save another recipe" onPress={restart} />
             </>
           }>
-          <Dish title={recipe.title} imageKey={recipe.imageKey} size={216} shadow="hero" style={{ alignSelf: 'center' }} />
+          <Dish title={recipe.title} imageKey={picture} size={216} shadow="hero" style={{ alignSelf: 'center' }} />
           <View style={{ gap: 2 }}>
             <Text variant="heading" align="center">
               {recipe.title}

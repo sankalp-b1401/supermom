@@ -71,7 +71,8 @@ def copy_photo(key: str | None, code: str) -> str | None:
     with the app and need no copy. A share without a photo beats no share."""
     if not key or not key.startswith(PHOTOS):
         return key
-    to = f"{PHOTOS}shared/{code}{os.path.splitext(key)[1][:5] or '.jpg'}"
+    made = "generated/" if "/generated/" in key else ""  # so the copy still says it was made by AI
+    to = f"{PHOTOS}shared/{made}{code}{os.path.splitext(key)[1][:5] or '.jpg'}"
     try:
         bucket = os.environ["MEDIA_BUCKET"]
         boto3.client("s3").copy_object(Bucket=bucket, Key=to, CopySource={"Bucket": bucket, "Key": key})

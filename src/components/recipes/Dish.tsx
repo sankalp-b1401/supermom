@@ -2,7 +2,7 @@ import { Image, type ImageSource } from 'expo-image';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Art, Text } from '@/components/ui';
-import { useRecipePhotoUrl } from '@/lib/recipe-photos';
+import { isMadePicture, useRecipePhotoUrl } from '@/lib/recipe-photos';
 import { samplePhoto } from '@/lib/sample-photos';
 import { colors } from '@/theme/tokens';
 
@@ -12,7 +12,8 @@ const SHADOW = {
   hero: '0 12px 22px rgba(94, 18, 40, 0.12)',
 } as const;
 
-/** A dish as a round plate: the recipe's own photo, or a drawn handi when it has none (never another dish's photo). */
+/** A dish as a round plate: the recipe's own photo, or a drawn handi when it has none (never another dish's photo).
+ * A picture made by AI is a cut-out: what isn't a round plate (a glass of lassi) stands on cream. */
 export function Dish({
   title,
   imageKey,
@@ -32,11 +33,12 @@ export function Dish({
   const sample = samplePhoto(imageKey);
   const stored = useRecipePhotoUrl(imageKey);
   const photo = source ?? sample?.source ?? (stored ? { uri: stored } : null);
+  const made = !source && isMadePicture(imageKey);
   const round = { width: size, height: size, borderRadius: size / 2 };
   const lift = photo && shadow !== 'none' ? ({ boxShadow: SHADOW[shadow] } as object) : null;
   return (
     // A new view once the photo arrives: Android draws a shadow that is added later as a square.
-    <View key={lift ? 'lifted' : 'flat'} style={[round, lift, style]}>
+    <View key={lift ? 'lifted' : 'flat'} style={[round, lift, made && !!photo && { backgroundColor: colors.cream }, style]}>
       {photo ? (
         <Image
           source={photo}
@@ -45,7 +47,7 @@ export function Dish({
           transition={150}
           cachePolicy="memory-disk"
           recyclingKey={imageKey ?? undefined}
-          accessibilityLabel={title}
+          accessibilityLabel={made ? `${title}, picture made by AI` : title}
         />
       ) : (
         <View style={[round, styles.drawn]}>

@@ -143,3 +143,9 @@ def test_a_failed_photo_copy_still_shares(world, monkeypatch):
     monkeypatch.delenv("MEDIA_BUCKET")
     code = call(A, "shareRecipe", recipeId="r1")["code"]
     assert "imageKey" not in call(B, "getSharedRecipe", code=code)["snapshot"]
+
+
+def test_a_made_picture_still_says_so_once_shared(world):
+    world.recipes["r1"]["imageKey"] = "recipe-photos/generated/v1/" + "a" * 32 + ".webp"
+    code = call(A, "shareRecipe", recipeId="r1")["code"]
+    assert world.photos == [f"recipe-photos/shared/generated/{code}.webp"] == [world.links[code]["snapshot"]["imageKey"]]

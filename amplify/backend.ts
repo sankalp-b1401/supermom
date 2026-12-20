@@ -14,6 +14,7 @@ import { computeNutrition, seedFoods } from './functions/compute-nutrition/resou
 import { agent } from './functions/agent/resource';
 import { importStep, startImport } from './functions/importer/resource';
 import { dailyTotals, quickLog } from './functions/meals/resource';
+import { recipeImages } from './functions/recipe-images/resource';
 import { reminderDispatch, reminderSync } from './functions/reminders/resource';
 import { sharing } from './functions/sharing/resource';
 import { translateRecipe } from './functions/translate/resource';
@@ -34,6 +35,7 @@ const backend = defineBackend({
   reminderDispatch,
   sharing,
   translateRecipe,
+  recipeImages,
 });
 
 // DynamoDB deletes these records once their `ttl` (epoch seconds) has passed (plan §5, §7).
@@ -204,6 +206,41 @@ new EventSourceMapping(dataStack, 'RecipeToTranslation', {
   batchSize: 1, // one slow recipe doesn't hold up or repeat others
   retryAttempts: 2, // then left for the first tap on the language switch
   filters: [FilterCriteria.filter({ dynamodb: { NewImage: { status: { S: FilterRule.isEqual('SAVED') } } } })],
+});
+
+// ───────────── F2: pictures for recipes saved without a photo ─────────────
+// First save with the photo skipped → a picture made by AI, stored next to the cooks' own photos. 'off' makes nothing (a
+// picture its recipe no longer uses is still deleted); recipes saved while it's off don't get one later. Made by Cloudflare
+// Workers AI on its free daily allowance, not by AI_PROVIDER: this function has no Gemini key, so it can't use up the limits
+// of everything else. Limits: services/recipe_images/handler.py.
+const picturesFn = backend.recipeImages.resources.lambda;
+const pictures = 'recipe-photos/generated/*';
+recipeTable.grantReadWriteData(picturesFn);
+usageTable.grantReadWriteData(picturesFn);
+bucket.grantRead(picturesFn, pictures);
+bucket.grantPut(picturesFn, pictures);
+bucket.grantDelete(picturesFn, pictures);
+backend.recipeImages.addEnvironment('RECIPE_TABLE', recipeTable.tableName);
+backend.recipeImages.addEnvironment('USAGE_TABLE', usageTable.tableName);
+backend.recipeImages.addEnvironment('MEDIA_BUCKET', bucket.bucketName);
+backend.recipeImages.addEnvironment('RECIPE_IMAGES', 'on');
+backend.recipeImages.addEnvironment('RECIPE_IMAGE_MODEL', '@cf/black-forest-labs/flux-2-klein-4b');
+backend.recipeImages.addEnvironment('CLOUDFLARE_ACCOUNT_ID', secret('CLOUDFLARE_ACCOUNT_ID'));
+backend.recipeImages.addEnvironment('CLOUDFLARE_API_TOKEN', secret('CLOUDFLARE_API_TOKEN'));
+recipeTable.grantStreamRead(picturesFn);
+new EventSourceMapping(dataStack, 'RecipeToPicture', {
+  target: picturesFn,
+  eventSourceArn: recipeTable.tableStreamArn,
+  startingPosition: StartingPosition.LATEST,
+  batchSize: 1,
+  parallelizationFactor: 2, // pictures made at the same time, per shard
+  retryAttempts: 2, // to look again for a file storage didn't confirm; the model is never asked twice
+  filters: [
+    FilterCriteria.filter({
+      dynamodb: { NewImage: { status: { S: FilterRule.isEqual('SAVED') }, photoChoice: { S: FilterRule.isEqual('SKIPPED') } } },
+    }),
+    FilterCriteria.filter({ dynamodb: { OldImage: { imageKey: { S: FilterRule.beginsWith('recipe-photos/generated/') } } } }),
+  ],
 });
 
 // Every MealLog insert, edit or delete → dailyTotals → DailyNutrition (written over AppSync, so open screens refresh).

@@ -12,4 +12,4 @@ def load(keys: tuple[str, ...] = ("GEMINI_API_KEY",)) -> None:
     for line in env.read_text(encoding="utf-8").splitlines():
         k, _, v = line.partition("=")
         if k.strip() in keys and not os.environ.get(k.strip()):
-            os.environ[k.strip()] = v.strip().strip('"').strip("'")
+            os.environ[k.strip()] = v.split(" #")[0].strip().strip('"').strip("'")
