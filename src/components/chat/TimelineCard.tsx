@@ -8,6 +8,8 @@ import type { Timeline } from '@/lib/agent';
 import { cachedRecipes, formatMinutes } from '@/lib/recipes';
 import { colors, dishColors } from '@/theme/tokens';
 
+type Item = Timeline['items'][number];
+
 const LABEL = 70;
 const BAR = 26;
 const clock = (start: number, min: number) =>
@@ -23,7 +25,7 @@ function tickStep(total: number) {
 
 /**
  * COOKING_TIMELINE: when to start, then the whole plan at a glance, one row per burner or vessel and one for the cook's
- * own hands. Solid bars need the cook, striped ones look after themselves. Tap a bar to read it; the steps are also
+ * own hands. When others help, first one row per person with everything they do. Solid bars need someone, striped ones look after themselves. Tap a bar to read it; the steps are also
  * there as a list.
  */
 export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
@@ -32,6 +34,15 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
   const at = (min: number) => `${(min / t.totalMin) * 100}%` as const;
   const step = tickStep(t.totalMin);
   const ticks = Array.from({ length: Math.ceil(t.totalMin / step) }, (_, i) => i * step);
+  const people = t.people ?? [];
+  const shared = people.length > 1;
+  const things = t.lanes.map((name, lane) => ({ name, shows: (s: Item) => s.lane === lane }));
+  const groups = shared
+    ? [
+        { title: 'Who does what', rows: people.map((name, who) => ({ name, shows: (s: Item) => s.who === who })) },
+        { title: 'Burners & vessels', rows: things.filter((r) => !people.includes(r.name)) },
+      ]
+    : [{ title: 'Burner schedule', rows: things }];
   const burners = t.lanes.filter((l) => /^burner/i.test(l)).length;
   // The plate is one of these dishes from the cook's own book, when it has a photo.
   const names = t.dishes.map((d) => d.toLowerCase());
@@ -50,6 +61,11 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
           <Text variant="small" color="orangeSoft">
             {[formatMinutes(t.totalMin), burners && `${burners} burner${burners === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}
           </Text>
+          {shared && (
+            <Text variant="small" color="orangeSoft">
+              {`${people.slice(0, -1).join(', ')} and ${people[people.length - 1]}`}
+            </Text>
+          )}
           <Text variant="small" color="orangeSoft">
             Ready at {clock(start, t.totalMin)}
             {t.lateMin > 0 ? `, ${formatMinutes(t.lateMin)} later than you asked for` : ''}
@@ -58,53 +74,59 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
         <Dish title={dish?.title ?? t.dishes[0] ?? 'Dinner'} imageKey={dish?.imageKey} size={152} shadow="feature" style={styles.plate} />
       </DeepPanel>
 
-      <Text variant="heading">Burner schedule</Text>
-      <View style={{ gap: 14 }}>
-        <View style={styles.legend}>
-          {t.dishes.map((d, i) => (
-            <View key={i} style={styles.key}>
-              <View style={[styles.dot, { backgroundColor: colorOf(i) }]} />
-              <Text variant="caption">{d}</Text>
+      {groups.map(({ title, rows }, g) =>
+        !rows.length ? null : (
+        <View key={title} style={{ gap: 14 }}>
+          <Text variant="heading">{title}</Text>
+          {g === 0 && (
+            <View style={styles.legend}>
+              {t.dishes.map((d, i) => (
+                <View key={i} style={styles.key}>
+                  <View style={[styles.dot, { backgroundColor: colorOf(i) }]} />
+                  <Text variant="caption">{d}</Text>
+                </View>
+              ))}
             </View>
-          ))}
-        </View>
-        <View style={styles.axis}>
-          {ticks.map((m) => (
-            <Text key={m} variant="caption" style={[styles.tick, { left: at(m) }]}>
-              {clock(start, m).replace(/\s?[ap]m/, '')}
-            </Text>
-          ))}
-        </View>
-        {t.lanes.map((name, lane) => (
-          <View key={name} style={styles.lane}>
-            <Text variant="caption" style={styles.label} numberOfLines={2}>
-              {name}
-            </Text>
-            <View style={styles.rail}>
-              {t.items.map((s, i) =>
-                s.lane !== lane ? null : (
-                  <Pressable
-                    key={i}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${t.dishes[s.dish]}: ${s.task}, ${clock(start, s.start)} to ${clock(start, s.end)}${s.handsOn ? '' : ', cooks on its own'}`}
-                    accessibilityState={{ selected: picked === i }}
-                    hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
-                    onPress={() => setPicked(picked === i ? null : i)}
-                    style={[styles.slot, { left: at(s.start), width: at(s.end - s.start) }]}>
-                    <View style={[styles.bar, { backgroundColor: s.handsOn ? colorOf(s.dish) : colors.white }, picked === i && styles.picked]}>
-                      {!s.handsOn && (
-                        <Svg width={1120} height={BAR}>
-                          <Path d={HATCH} stroke={colorOf(s.dish)} strokeWidth={2} />
-                        </Svg>
-                      )}
-                    </View>
-                  </Pressable>
-                ),
-              )}
-            </View>
+          )}
+          <View style={styles.axis}>
+            {ticks.map((m) => (
+              <Text key={m} variant="caption" style={[styles.tick, { left: at(m) }]}>
+                {clock(start, m).replace(/\s?[ap]m/, '')}
+              </Text>
+            ))}
           </View>
-        ))}
-      </View>
+          {rows.map(({ name, shows }) => (
+            <View key={name} style={styles.lane}>
+              <Text variant="caption" style={styles.label} numberOfLines={2}>
+                {name}
+              </Text>
+              <View style={styles.rail}>
+                {t.items.map((s, i) =>
+                  !shows(s) ? null : (
+                    <Pressable
+                      key={i}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t.dishes[s.dish]}: ${s.task}, ${clock(start, s.start)} to ${clock(start, s.end)}${s.handsOn ? (shared && s.who != null ? `, ${people[s.who]}` : '') : ', cooks on its own'}`}
+                      accessibilityState={{ selected: picked === i }}
+                      hitSlop={{ top: 8, bottom: 8, left: 2, right: 2 }}
+                      onPress={() => setPicked(picked === i ? null : i)}
+                      style={[styles.slot, { left: at(s.start), width: at(s.end - s.start) }]}>
+                      <View style={[styles.bar, { backgroundColor: s.handsOn ? colorOf(s.dish) : colors.white }, picked === i && styles.picked]}>
+                        {!s.handsOn && (
+                          <Svg width={1120} height={BAR}>
+                            <Path d={HATCH} stroke={colorOf(s.dish)} strokeWidth={2} />
+                          </Svg>
+                        )}
+                      </View>
+                    </Pressable>
+                  ),
+                )}
+              </View>
+            </View>
+          ))}
+        </View>
+        ),
+      )}
 
       {picked != null ? (
         <View accessibilityLiveRegion="polite">
@@ -112,7 +134,7 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
         </View>
       ) : (
         <Text variant="small" color="muted">
-          Solid bars need you. Striped bars cook on their own.
+          {shared ? 'Solid bars need someone.' : 'Solid bars need you.'} Striped bars cook on their own.
         </Text>
       )}
       <Disclosure title={`See all ${t.items.length} steps`}>
@@ -127,7 +149,9 @@ export function TimelineCard({ timeline: t }: { timeline: Timeline }) {
 /** "6:08 pm  Rajma: Pressure cook / Burner 1 · Pressure cooker · 35 min". */
 function StepLine({ t, index, start }: { t: Timeline; index: number; start: number }) {
   const s = t.items[index];
-  const where = [t.lanes[s.lane] === 'Resting' ? null : t.lanes[s.lane], s.tool, formatMinutes(s.end - s.start)];
+  const who = (t.people?.length ?? 0) > 1 && s.who != null ? t.people?.[s.who] : null;
+  const lane = t.lanes[s.lane];
+  const where = [who, lane === 'Resting' || lane === who ? null : lane, s.tool, formatMinutes(s.end - s.start)];
   return (
     <View style={styles.step}>
       <Text variant="small" color="muted" style={{ width: 62 }}>

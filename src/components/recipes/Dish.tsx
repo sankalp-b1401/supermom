@@ -47,7 +47,7 @@ export function Dish({
           transition={150}
           cachePolicy="memory-disk"
           recyclingKey={imageKey ?? undefined}
-          accessibilityLabel={made ? `${title}, picture made by AI` : title}
+          accessibilityLabel={title}
         />
       ) : (
         <View style={[round, styles.drawn]}>

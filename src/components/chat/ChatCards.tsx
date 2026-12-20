@@ -32,6 +32,8 @@ export function ChatCards({
   onDone,
   onContinue,
   onAddMeal,
+  answered,
+  onGrow,
 }: {
   cards: ChatCard[];
   locked: boolean;
@@ -47,6 +49,10 @@ export function ChatCards({
   onContinue?: () => void;
   /** Gets them ready to say what else they ate; only for the latest reply. */
   onAddMeal?: () => void;
+  /** Questions about a recipe being added that a later message answered: "jobId turn" of the card → the question. */
+  answered: Map<string, string>;
+  /** A card got longer by itself. */
+  onGrow?: () => void;
 }) {
   const dishes = cards.flatMap((c) => asRecipe(c) ?? []);
   const pair = dishes.length === 2;
@@ -117,7 +123,7 @@ export function ChatCards({
       );
     }
     const add = asAddRecipe(c);
-    if (add) return void out.push(<AddRecipeCard key={i} recipe={add} />);
+    if (add) return void out.push(<AddRecipeCard key={i} recipe={add} asked={answered.get(`${add.jobId} ${add.turn ?? 0}`)} onChange={onGrow} />);
     const logged = asLogged(c);
     if (logged) return void out.push(<LoggedCard key={i} logged={logged} onAdd={onAddMeal} />);
     const split = asSplit(c);

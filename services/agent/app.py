@@ -45,7 +45,7 @@ from typing import Literal
 
 from fastapi import FastAPI, Header
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from services.agent import actions, auth, kitchen, quota, store, turn, voice
 from services.agent.voice import VoiceIn
@@ -70,6 +70,7 @@ class ChatIn(BaseModel):
     text: str = ""
     conversationId: str | None = None
     voice: VoiceIn | None = None
+    page: str | None = Field(default=None, max_length=20_000)  # what the phone read under a linked video
 
 
 class AnswerIn(BaseModel):
@@ -202,7 +203,7 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None),
                     title = _rename(conv["id"], [*past, {"role": "USER", "content": text, "voice": {"transcript": transcript}}])
                     if title:
                         yield sse("meta", {"conversationId": conv["id"], "title": title, "remaining": usage.remaining})
-            for ev in turn.run(turn.TurnInput(caller=caller, conversation_id=conv["id"], text=heard, history=past)):
+            for ev in turn.run(turn.TurnInput(caller=caller, conversation_id=conv["id"], text=heard, history=past, page=body.page)):
                 kind = ev.pop("type")
                 if kind == "final":
                     msg = store.add_message(caller.user_id, conv["id"], "ASSISTANT", ev["content"],

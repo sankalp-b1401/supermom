@@ -48,3 +48,11 @@ def test_seed_files_are_well_formed():
         assert p["match"] and p["dish"] and set(p["months"]) <= set(range(1, 13)) and set(p.get("regions", [])) <= where
     days = [f["date"] for f in json.loads((cal.SEED / "festivals_2026_27.json").read_text(encoding="utf-8"))["festivals"]]
     assert days == sorted(days)
+
+
+def test_several_home_cuisines_cover_all_their_regions():
+    assert cal.region("Punjabi, Kashmiri, Gujarati") == "north, west"
+    assert cal.region("Other, Bengali") == "east" and cal.region("Other") is None and cal.region("") is None
+    winter = date(2026, 12, 20)
+    names = lambda where: {p["name"] for p in cal.produce(winter, where)}  # noqa: E731
+    assert names("north, west") == names("north") | names("west")

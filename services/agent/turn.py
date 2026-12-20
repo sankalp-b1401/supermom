@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from services.agent import model as models
-from services.agent import guard, kitchen, private, prompt, quota, voice
+from services.agent import adding, guard, kitchen, private, prompt, quota, voice
 from services.agent.auth import Caller
 from services.agent.book import Book, card_for
 from services.agent.day import Day, local_now
@@ -44,6 +44,7 @@ class TurnInput:
     conversation_id: str
     text: str
     history: list[dict]
+    page: str | None = None  # what the app read under a video linked in the message
 
 
 def history_messages(history: list[dict]) -> list[dict]:
@@ -158,24 +159,25 @@ def run(turn: TurnInput) -> Iterator[dict]:
 
     book = Book(turn.caller.user_id)
     # Everything the first token waits for runs side by side.
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         screening = pool.submit(guard.check_input, turn.text)
         counting = pool.submit(book.summary)
+        handed = pool.submit(adding.in_chat, turn.caller.user_id, turn.history)
         profile = book.profile()
         day = Day(turn.caller.user_id, local_now(profile.get("timezone")))
         brief = pool.submit(day.brief)
         summary, verdict = counting.result(), screening.result()
-        eaten = brief.result()
+        eaten, job = brief.result(), handed.result()
     if verdict.blocked:
         content = verdict.message or BLOCKED_INPUT
         yield {"type": "text", "delta": content}
         yield {"type": "final", "content": content, "cards": [], "usage": None,
                "trace": [{"guardrail": "input", "reasons": verdict.reasons}]}
         return
-    system = prompt.system_prompt(profile, summary, day.now, eaten + prompt.cards_so_far(turn.history))
+    system = prompt.system_prompt(profile, summary, day.now, eaten + prompt.cards_so_far(turn.history) + adding.note(job))
     confirmed, shown = kitchen.in_chat(turn.history)
     kit = tools.Kit(book, day, profile, turn.conversation_id, kitchen_confirmed=confirmed, kitchen_shown=shown,
-                    needs=kitchen.needs_in_chat(turn.history),
+                    needs=kitchen.needs_in_chat(turn.history), adding=job, page=turn.page,
                     said=[m.get("content") or (m.get("voice") or {}).get("transcript") or "" for m in turn.history
                           if m.get("role") == "USER"] + [turn.text])
     screen = private.Screen(list(tools.SPECS))

@@ -29,7 +29,7 @@ FOUR = [
 
 def check(dishes, kitchen, cooks=1):
     """Every rule the plan must keep, checked minute by minute."""
-    p = sc.plan(dishes, kitchen, cooks)
+    p = sc.plan(dishes, kitchen, ["Riya"] * (cooks - 1))
     _, flat, _, _ = sc.read(dishes)
     placed = {(x.dish, x.task): x for x in p["steps"]}
     assert len(placed) == len(flat)
@@ -48,6 +48,8 @@ def check(dishes, kitchen, cooks=1):
                     burners.append(x.unit)
         assert all(used[n] <= have[n] for n in used), (t, used)
         assert len(burners) == len(set(burners))  # no two pots on one burner
+        hands = [x.who for x in p["steps"] if x.start <= t < x.end and x.hands_on]
+        assert None not in hands and len(hands) == len(set(hands))  # nobody does two jobs at once
     return p
 
 
@@ -59,7 +61,7 @@ def test_four_dishes_on_two_burners():
 
 
 def test_more_burners_never_make_it_slower():
-    assert sc.plan(FOUR, {**KITCHEN, "BURNER": 4}, 2)["minutes"] <= sc.plan(FOUR, KITCHEN)["minutes"]
+    assert sc.plan(FOUR, {**KITCHEN, "BURNER": 4}, ["Riya"])["minutes"] <= sc.plan(FOUR, KITCHEN)["minutes"]
 
 
 def test_waiting_steps_free_the_cook():
@@ -117,3 +119,25 @@ def test_card_and_result():
 def test_missing_times_are_owned_up_to():
     p = sc.plan([{"name": "Tea", "steps": [{"task": "Boil", "resource": "BURNER"}]}], KITCHEN)
     assert p["minutes"] == 5 and "assumed" in sc.result(p, sc.when(5, NOW))["guessed_times"]
+
+
+def test_a_helper_takes_a_share_and_has_a_row():
+    p = check(FOUR, KITCHEN, 2)
+    c = sc.card(p, sc.when(p["minutes"], NOW))
+    assert c["people"] == ["You", "Riya"] and p["minutes"] <= sc.plan(FOUR, KITCHEN)["minutes"]
+    work = [sum(i["end"] - i["start"] for i in c["items"] if i.get("who") == n) for n in (0, 1)]
+    assert min(work) >= 15 and all(("who" in i) == i["handsOn"] for i in c["items"])
+    r = sc.result(p, sc.when(p["minutes"], NOW))
+    assert "who_does_what" in r and any("(Riya)" in x or "Riya:" in x for x in r["timeline"])
+    assert "who_does_what" not in sc.result(sc.plan(FOUR, KITCHEN), sc.when(90, NOW))
+
+
+def test_jobs_go_to_whoever_they_said():
+    dishes = [{**FOUR[3], "by": "sister"}, FOUR[2]]
+    p = sc.plan(dishes, KITCHEN, [{"name": "sister", "only_jobs_given": True}])
+    who = {(p["names"][x.dish], p["people"][x.who]) for x in p["steps"] if x.hands_on}
+    assert who == {("Rotis", "Sister"), ("Aloo gobhi", "You")}
+    with pytest.raises(sc.PlanError, match="isn't one of the people"):
+        sc.plan(dishes, KITCHEN)
+    alone = sc.plan(FOUR[2:3], KITCHEN, ["Riya", "riya"])
+    assert alone["people"] == ["You", "Riya", "Riya 2"] and "Nothing for" in sc.result(alone, sc.when(35, NOW))["who_does_what"]

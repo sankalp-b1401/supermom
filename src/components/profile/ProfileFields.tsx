@@ -10,7 +10,7 @@ export type ProfileDraft = {
   /** Typed into "Other allergies" and not added yet. Saving adds it, so an allergy is never lost. */
   otherAllergy: string;
   dislikes: string;
-  homeCuisine: string | null;
+  homeCuisines: string[];
   favouriteCuisines: string[];
   cooktop: string | null;
   burners: number;
@@ -77,7 +77,7 @@ export function draftFromProfile(p: Profile | null): ProfileDraft {
     allergies: (p?.allergies ?? []).filter((x): x is string => !!x),
     otherAllergy: '',
     dislikes: (p?.dislikes ?? []).filter(Boolean).join(', '),
-    homeCuisine: p?.homeCuisine ?? null,
+    homeCuisines: (p?.homeCuisine ?? '').split(', ').filter(Boolean),
     favouriteCuisines: (p?.favouriteCuisines ?? []).filter((x): x is string => !!x),
     cooktop: k.cooktop ?? null,
     burners: k.burners ?? 2,
@@ -122,7 +122,7 @@ export function dietChanges(d: ProfileDraft) {
   };
 }
 export function cuisineChanges(d: ProfileDraft) {
-  return { homeCuisine: d.homeCuisine, favouriteCuisines: d.favouriteCuisines };
+  return { homeCuisine: d.homeCuisines.join(', ') || null, favouriteCuisines: d.favouriteCuisines };
 }
 export function kitchenChanges(d: ProfileDraft) {
   return {
@@ -208,13 +208,14 @@ export function DietFields({ draft, set }: FieldProps) {
 export function CuisineFields({ draft, set }: FieldProps) {
   return (
     <>
-      <Choice label="Home cuisine">
+      <Choice label="Home cuisines">
         {HOME_CUISINES.map((c) => (
           <Chip
             key={c}
+            multi
             label={c}
-            selected={draft.homeCuisine === c}
-            onPress={() => set({ homeCuisine: draft.homeCuisine === c ? null : c })}
+            selected={draft.homeCuisines.includes(c)}
+            onPress={() => set({ homeCuisines: toggle(draft.homeCuisines, c) })}
           />
         ))}
       </Choice>

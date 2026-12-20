@@ -30,12 +30,13 @@ def season(month: int) -> str:
 
 
 def region(home_cuisine: str | None) -> str | None:
-    """Which part of India a home cuisine belongs to; None when it isn't known."""
-    return _load("seasonal_produce.json")["regions"].get(home_cuisine or "")
+    """Which parts of India their home cuisines ("Punjabi, Gujarati") belong to: "north, west"; None when not known."""
+    known = _load("seasonal_produce.json")["regions"]
+    return ", ".join(dict.fromkeys(known[c] for c in (home_cuisine or "").split(", ") if c in known)) or None
 
 
 def _here(entry: dict, where: str | None) -> bool:
-    return where is None or not entry.get("regions") or where in entry["regions"]
+    return where is None or not entry.get("regions") or any(w in entry["regions"] for w in where.split(", "))
 
 
 def produce(today: date, where: str | None = None) -> list[dict]:

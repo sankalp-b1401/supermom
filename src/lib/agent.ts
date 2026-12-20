@@ -3,7 +3,9 @@ import { fetch } from 'expo/fetch';
 
 import outputs from '../../amplify_outputs.json';
 import { db } from './data';
+import { findLink, isYouTube } from './imports';
 import type { MealItem, MealType } from './meals';
+import { videoDetails } from './youtube';
 
 /**
  * Client for the Supermom agent (F5): POST {agentUrl}/chat streams server-sent events (see services/agent/app.py).
@@ -31,7 +33,8 @@ export type Timeline = {
   lateMin: number; // minutes past the deadline they asked for; 0 if it fits
   dishes: string[];
   lanes: string[]; // "Burner 1", "Paraat", "You"
-  items: { dish: number; task: string; lane: number; start: number; end: number; handsOn: boolean; tool?: string }[];
+  people?: string[]; // everyone cooking, "You" first
+  items: { dish: number; task: string; lane: number; start: number; end: number; handsOn: boolean; who?: number; tool?: string }[];
 };
 export type NutritionGap = {
   goalId: string;
@@ -131,6 +134,11 @@ export async function sendChat(
   const body: Record<string, unknown> = { text };
   if (conversationId) body.conversationId = conversationId;
   if (voice) body.voice = voice;
+  // YouTube shows a video's page to a phone but often not to our server: the recipe may be in the text under it.
+  const link = findLink(text);
+  const page = link && isYouTube(link) ? await videoDetails(link) : null;
+  if (page) body.page = page;
+  if (signal?.aborted) return;
 
   let res;
   try {
@@ -283,9 +291,12 @@ export const asSplit = (c: ChatCard) => read<MealSplit>(c, 'MEAL_SPLIT', 'items'
 export const asLogged = (c: ChatCard) => read<MealsLogged>(c, 'MEALS_LOGGED', 'meals');
 export const asNeeds = (c: ChatCard) => read<Needs>(c, 'PREREQUISITES', 'items');
 export const asKitchen = (c: ChatCard) => read<KitchenCheck>(c, 'KITCHEN_CHECK', 'ask');
-/** The cook's own recipe, or nothing yet, for the add-recipe screen to take over. */
-export type AddRecipe = { ready: boolean; text?: string; link?: string };
-export const asAddRecipe = (c: ChatCard) => read<AddRecipe>(c, 'ADD_RECIPE', 'ready');
+/**
+ * The cook's own recipe, being added in the background (lib/imports.ts). After they answered its question in the chat, the
+ * next card holds which one (`turn`) and what it was.
+ */
+export type AddRecipe = { jobId: string; turn?: number; question?: string };
+export const asAddRecipe = (c: ChatCard) => read<AddRecipe>(c, 'ADD_RECIPE', 'jobId');
 export const asSaved = (c: ChatCard) => read<RecipeSaved>(c, 'RECIPE_SAVED', 'recipeId');
 
 /** The cook's answer to a card that waits for them. Only Confirm writes anything. */

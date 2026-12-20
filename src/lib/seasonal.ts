@@ -24,8 +24,11 @@ const dayNumber = (date: string) => Math.round(Date.parse(`${date}T00:00:00Z`) /
 const monthOf = (date: string) => Number(date.slice(5, 7));
 
 export const isWinter = (date: string) => [11, 12, 1, 2].includes(monthOf(date));
-export const regionOf = (homeCuisine: string | null | undefined) => REGIONS[homeCuisine ?? ''] ?? null;
-const here = (e: { regions?: string[] }, region: string | null) => !region || !e.regions || e.regions.includes(region);
+/** The parts of India their home cuisines ("Punjabi, Gujarati") belong to: "north, west", or null when not known. */
+export const regionOf = (homeCuisine: string | null | undefined) =>
+  [...new Set((homeCuisine ?? '').split(', ').flatMap((c) => REGIONS[c] ?? []))].join(', ') || null;
+const here = (e: { regions?: string[] }, region: string | null) =>
+  !region || !e.regions || region.split(', ').some((r) => e.regions?.includes(r));
 
 /** What is in season, things special to the region first. */
 export function produceNow(date: string, region: string | null) {

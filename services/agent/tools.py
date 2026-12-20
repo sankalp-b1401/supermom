@@ -17,12 +17,12 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-from services.agent import actions, schedule
+from services.agent import actions, adding, schedule
 from services.agent import kitchen as kitchens
 from services.agent.book import Book, has_allergen
 from services.agent.day import Day, meal_text, rounded
 from services.importer.draft import COURSES, RESOURCES, UNITS
-from services.importer.sources import first_url
+from services.importer.sources import first_url, youtube_id
 from services.seasonal import calendar
 
 log = logging.getLogger("agent")
@@ -41,6 +41,7 @@ STATUS = {
     "propose_meal_log": "Writing down your meal…",
     "save_recipe_draft": "Saving it to your book…",
     "add_recipe": "Getting your recipe ready…",
+    "answer_recipe_question": "Adding that to your recipe…",
     "plan_cooking_schedule": "Planning your kitchen…",
     "get_seasonal_context": "Checking what's in season…",
 }
@@ -58,6 +59,8 @@ class Kit:
     saved: set[str] = field(default_factory=set)  # titles saved this turn
     kitchen_confirmed: set[str] = field(default_factory=set)  # what the cook confirmed on a card earlier in this chat
     kitchen_shown: set[str] = field(default_factory=set)  # what those cards asked, answered or not
+    adding: dict | None = None  # the recipe of theirs last handed over in this chat (an ImportJob)
+    page: str | None = None  # what the app read under the video linked in this message
     needs: dict[str, bool | None] = field(default_factory=dict)  # prerequisites asked earlier → do they have it
     said: list[str] = field(default_factory=list)  # the cook's messages in this chat, oldest first
 
@@ -241,27 +244,50 @@ def save_recipe_draft(kit: Kit, **recipe) -> dict:
             "note": "A card with Review is shown. Tell them it's in their book as a draft to look over."}
 
 
+def _typed(said: str) -> str:
+    return re.sub(r"^\[voice note\]\s*", "", said.strip(), flags=re.M)
+
+
 def _their_words(kit: Kit, text: str) -> str:
     """The recipe as the cook gave it, with its name: the messages of theirs it came from, never the model's rewording."""
-    said = [re.sub(r"^\[voice note\]\s*", "", s.strip(), flags=re.M) for s in kit.said if s.strip()]
+    said = [_typed(s) for s in kit.said if s.strip()]
     words = set(re.findall(r"\w{3,}", text.lower()))
     share = [len(words & set(re.findall(r"\w{3,}", s.lower()))) / max(1, len(words)) for s in said]
     used = [s for s, n in zip(said, share) if n >= 0.25]
     return "\n".join(used) or (said[-1] if said else "")
 
 
-def add_recipe(kit: Kit, recipe_text=None) -> dict:
+def add_recipe(kit: Kit, recipe_text=None, again=None) -> dict:
+    if any(c["type"] == "ADD_RECIPE" for c in kit.cards):
+        return {"error": "Already being added. Just answer them."}
     text = _their_words(kit, str(recipe_text)) if recipe_text else ""
     link = first_url(text)
-    ready = bool(link) or len(text) >= 20
-    kit.put({"type": "ADD_RECIPE", "data": {"ready": ready, **({"link": link} if link else {"text": text} if ready else {})}},
-            lambda old: True)
-    return {"card_shown": True, "note": "NOT saved yet. " + (
-        "The card's button takes their recipe, exactly as they gave it, to adding a recipe, which asks for anything missing "
-        "and saves it. Tell them in one sentence to tap it. Never say you added, started or saved it. Ask nothing about the recipe yourself and don't rewrite it."
-        if ready else
-        "The card's button opens adding a recipe, where they can speak it, paste a link, take a photo or type it. Say in "
-        "one sentence that they can tap it, or just send the recipe here.")}
+    if not link and len(text) < 20:
+        return {"not_started": True, "note": "They haven't given the recipe yet. Ask them, in one sentence, to send it here: type "
+                                             "or say the ingredients and steps, or paste a link."}
+    # What their phone read under the video only comes with the message that had the link.
+    page = kit.page if link and youtube_id(link) and youtube_id(first_url(kit.said[-1]) or "") == youtube_id(link) else None
+    job = adding.start(kit.book.user_id, text=text, link=link, page=page, again=again is True)
+    if job["id"].startswith("duplicate-"):
+        old = kit.book.recipe(job["recipeId"]) or {}
+        return {"already_in_book": old.get("title"), "note": f"{job.get('progressMessage') or ''} Nothing was added. Tell them by its exact "
+                                                             "title, and ask if they want a second copy."}
+    kit.put({"type": "ADD_RECIPE", "data": {"jobId": job["id"]}})
+    return {"started": True, "note": "The recipe is being written out in the background, NOT saved yet. Progress, any questions and "
+                                     "the finished draft appear by themselves under your reply. Say in one short sentence that you're "
+                                     "on it. Ask nothing about the recipe, don't rewrite it and don't tell them to tap anything."}
+
+
+def answer_recipe_question(kit: Kit) -> dict:
+    if not kit.adding or kit.adding.get("status") != "NEEDS_INPUT":
+        return {"error": "No recipe is waiting for an answer."}
+    if any(c["type"] == "ADD_RECIPE" for c in kit.cards):
+        return {"error": "Already passed on. Just answer them."}
+    adding.answer(kit.book.user_id, kit.adding, _typed(kit.said[-1]))
+    kit.put({"type": "ADD_RECIPE", "data": {"jobId": kit.adding["id"], "turn": kit.adding.get("agentTurn"),
+                                            "question": kit.adding.get("agentMessage")}})
+    return {"passed_on": True, "note": "Their answer is being worked into the recipe in the background, and what comes next appears by "
+                                       "itself under your reply. Say thanks in a few words. Never say it is saved or done."}
 
 
 def _ask_kitchen(kit: Kit, needs: set[str], changed: bool = False) -> bool:
@@ -375,7 +401,7 @@ def equipment(profile: dict, given: dict | None) -> tuple[dict[str, int], list[s
     return have, assumed
 
 
-def plan_cooking_schedule(kit: Kit, dishes: list[dict], prerequisites: list, kitchen=None, cooks=1, start_at=None,
+def plan_cooking_schedule(kit: Kit, dishes: list[dict], prerequisites: list, kitchen=None, helpers=None, start_at=None,
                           ready_by=None) -> dict:
     full = []
     for d in dishes or []:
@@ -396,7 +422,7 @@ def plan_cooking_schedule(kit: Kit, dishes: list[dict], prerequisites: list, kit
     if first := _ask_first(kit, full, kitchen, prerequisites or []):
         return first
     have, assumed = equipment(kit.profile, kitchen)
-    p = schedule.plan(full, have, int(cooks or 1))
+    p = schedule.plan(full, have, helpers)
     t = schedule.when(p["minutes"], kit.day.now, start_at, ready_by)
     out = schedule.result(p, t)
     if t["late"]:  # a plan that can't be kept is never shown
@@ -441,6 +467,7 @@ _STEP = _obj({
     "depends_on": {"type": "array", "items": {"type": "integer"},
                    "description": "Numbers (from 1) of this dish's steps that must finish first. Leave out when it simply "
                                   "follows the step before; [] when it can start at any time."},
+    "by": _s("Only if they said who does this: that helper's name, or 'You' for the cook."),
 }, ["task", "duration_min", "resource", "hands_on"])
 
 PREREQUISITES = {
@@ -571,9 +598,15 @@ SPECS: dict[str, tuple] = {
     "add_recipe": (
         add_recipe,
         "For a recipe that is THEIRS: they give ingredients or steps, paste a recipe or video link, or say they want to add "
-        "or save a recipe of their own. Shows a card that takes it to adding a recipe. Never use save_recipe_draft for these.",
+        "or save a recipe of their own. Starts adding it to their book, here in the chat. Never use save_recipe_draft for these.",
         _obj({"recipe_text": _s("Their recipe or link, copied word for word from their messages. Leave out if they haven't "
-                                "given it yet.")})),
+                                "given it yet."),
+              "again": {"type": "boolean", "description": "Only after they were told this link is in their book already and said they "
+                                                          "want a second copy."}})),
+    "answer_recipe_question": (
+        answer_recipe_question,
+        "Pass on the cook's last message, word for word, as the answer to the question about the recipe being added (see 'adding "
+        "their recipe' in the context). Also when they say to skip, use the estimates or stop.", _obj({})),
     "plan_cooking_schedule": (
         plan_cooking_schedule,
         "Work out exactly when each step of several dishes happens with their burners, vessels and hands, as fast as "
@@ -589,12 +622,23 @@ SPECS: dict[str, tuple] = {
                                          "for the number of people cooked for."},
                 "best_fresh": {"type": "boolean", "description": "True for things that must come last and hot: rotis, "
                                                                  "puris, pakoras, dosas."},
+                "by": _s("Only if they said who makes this dish: that helper's name, or 'You' for the cook."),
             }, ["name"])},
             "kitchen": {**_obj({k: {"type": "integer"} for k in ("burners", "pressure_cookers", "paraats", "ovens",
                                                                  "microwaves")}),
                         "description": "Only what they told you in this chat. The rest comes from their profile."},
             "prerequisites": PREREQUISITES,
-            "cooks": {"type": "integer", "description": "People cooking. 1 unless they said otherwise."},
+            "helpers": {
+                "type": "array",
+                "description": "Everyone cooking besides the cook, whenever they said in this chat that someone else will cook, help "
+                               "or be there to help: 'my sister will help', 'we are two', 'mummy rotis bana degi'. Leave out if they "
+                               "cook alone. With helpers, give prep (chopping, kneading) as separate steps with depends_on [] so "
+                               "people can work side by side.",
+                "items": _obj({
+                    "name": _s("Their name, or who they are: 'Riya', 'Sister', 'Husband', 'Helper'."),
+                    "only_jobs_given": {"type": "boolean", "description": "True if they will only do certain jobs: put their name in "
+                                                                          "`by` on those dishes or steps."},
+                }, ["name"])},
             "start_at": _s("HH:MM, 24-hour, if they said when they start. Otherwise it starts now."),
             "ready_by": _s("HH:MM, 24-hour, if there is a deadline ('in 2 hours' → now + 2 h)."),
         }, ["dishes", "prerequisites"])),

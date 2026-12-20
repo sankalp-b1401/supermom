@@ -70,7 +70,7 @@ const schema = a
         diet: a.ref('Diet'),
         allergies: a.string().array(),
         dislikes: a.string().array(),
-        homeCuisine: a.string(),
+        homeCuisine: a.string(), // one or more: "Punjabi, Gujarati"
         favouriteCuisines: a.string().array(),
         kitchen: a.ref('Kitchen'),
         householdSize: a.integer(),

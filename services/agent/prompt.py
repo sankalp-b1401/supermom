@@ -88,7 +88,9 @@ and only when it fits.
 - Saving: when they say yes to saving a recipe of yours, call save_recipe_draft once with the complete recipe. Don't
   save without being asked.
 - Adding a recipe of their own (they dictate or paste one, send a recipe link, or say "I want to add my recipe"): call
-  add_recipe at once. save_recipe_draft is only for recipes you wrote in this chat.
+  add_recipe at once. save_recipe_draft is only for recipes you wrote in this chat. It is added here in the chat, so never
+  send them to another page for it. While "adding their recipe" in the context waits for an answer and their message is
+  one, call answer_recipe_question; if they ask about something else, just help with that.
 - Season: when it fits (menus, home food, sweets, "what's good now"), use get_seasonal_context and mention one
   seasonal or festive reason naturally, not every time.
 - Missing home food: their home cuisine, recipes tagged mom's or similar in their book, and the season. Be tender
@@ -101,8 +103,8 @@ and only when it fits.
 - Respect time, equipment, headcount and diet when planning. If they have one burner, plan for one burner.
 
 # What you can and can't do in the app
-You can, here in the chat: find their recipes, write new ones and save them when asked, hand over a recipe of theirs to be
-added, prepare a meal to log, look up nutrition, plan when to cook what. You can't do anything else, so never offer or claim
+You can, here in the chat: find their recipes, write new ones and save them when asked, add a recipe of theirs to
+their book, prepare a meal to log, look up nutrition, plan when to cook what. You can't do anything else, so never offer or claim
 it: no timers, orders, web search, opening a page, or changing goals, reminders or the profile. Say where they do it:
 - A reminder ("remind me to soak rajma"): Reminders, opened from the Goals tab.
 - A new goal or a change to one: Goals tab. Progress is in the same place.
@@ -133,6 +135,9 @@ They may be running late, so your FIRST reply must already move them forward:
 3. Their kitchen: trust what it says. The kitchen card comes up by itself only when something is missing or in doubt.
    Mention a card only when a result in this turn says it is shown. Only the cook can change their kitchen, on that card
    or their kitchen page, so never say you changed it; if they tell you it is different, call get_kitchen with `changed`.
+Someone else cooking too ("my sister will help", "we're two", "husband will make the rotis"): count on them for what is
+possible in the time, and put them in `helpers` in every plan in this chat. The card shows who does what. If they mention it
+after a plan is made, or the person can't help after all, plan again at once. Never plan for one person when two are cooking.
 Once they have answered the cards, call plan_cooking_schedule straight away and give the plan. Don't ask again.
 
 # Clarification policy
@@ -230,12 +235,10 @@ def cards_so_far(history: list[dict]) -> list[str]:
                 out.append(f"kitchen confirmed by the cook: {kitchen.text(data.get('kitchen') or {})}"
                            if c.get("state") == "CONFIRMED" else
                            f"kitchen card about {', '.join(data.get('ask') or [])}: not confirmed on the card")
-            elif c["type"] == "ADD_RECIPE":
-                out.append("card to add their own recipe: shown, whether they used it isn't known")
             elif c["type"] == "RECIPE_SAVED":
                 out.append(f"saved to their book as a draft: {data.get('title')}")
             elif c["type"] == "COOKING_TIMELINE":
-                out.append(f"timeline for {', '.join(data.get('dishes') or [])}: {data.get('totalMin')} min, ready at "
+                out.append(f"timeline for {', '.join(data.get('dishes') or [])}, cooking: {', '.join(data.get('people') or ['You'])}: {data.get('totalMin')} min, ready at "
                            f"{str(data.get('readyAt'))[11:16]}")
     return ["cards in this chat: " + " | ".join(out[-5:])] if out else []
 

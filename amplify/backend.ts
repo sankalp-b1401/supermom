@@ -168,6 +168,9 @@ usageTable.grantReadWriteData(agentFn);
 // identity id (proved by their ID token through the identity pool).
 bucket.grantRead(agentFn, 'imports/*');
 backend.agent.addEnvironment('IMPORT_BUCKET', bucket.bucketName);
+// A recipe the cook gives in the chat is handed to the add-recipe agent through the function the app uses itself.
+backend.agent.addEnvironment('IMPORT_FUNCTION', backend.startImport.resources.lambda.functionName);
+backend.startImport.resources.lambda.grantInvoke(agentFn);
 backend.agent.addEnvironment('IDENTITY_POOL_ID', backend.auth.resources.cfnResources.cfnIdentityPool.ref);
 agentFn.addToRolePolicy(
   new PolicyStatement({

@@ -12,7 +12,7 @@ import { Thinking } from '@/components/chat/Thinking';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { Page, TopBar } from '@/components/Page';
 import { Blank, Link, Recovery, Rise, RoundButton, Skeleton, Text, textStyle } from '@/components/ui';
-import { AgentError, asKitchen, asMeal, asNeeds, asSplit, type CardState, loadMessages, sendChat, type ChatCard, type VoiceAttachment } from '@/lib/agent';
+import { AgentError, asAddRecipe, asKitchen, asMeal, asNeeds, asSplit, type CardState, loadMessages, sendChat, type ChatCard, type VoiceAttachment } from '@/lib/agent';
 import { uploadForImport } from '@/lib/imports';
 import { useSignedUrl } from '@/lib/recipe-photos';
 import { colors, fonts } from '@/theme/tokens';
@@ -364,6 +364,7 @@ export default function ChatScreen() {
   };
 
   const replying = busy && (msgs.length === 0 || msgs[msgs.length - 1].from === 'user');
+  const answered = answeredQuestions(msgs);
   const empty = !loading && !loadError && msgs.length === 0 && !busy;
 
   return (
@@ -461,6 +462,10 @@ export default function ChatScreen() {
             locked={busy && i === msgs.length - 1}
             replaced={newerMeals(msgs, i)}
             conversationId={cid}
+            answered={answered}
+            onGrow={() => {
+              follow.current.until = Date.now() + 800;
+            }}
             newerKitchen={msgs.slice(i + 1).some((x) => x.cards.some((c) => asKitchen(c)))}
             onState={(actionId, state) => setCardState(m.key, actionId, state)}
             onDone={(cardId, data) => setDone(m.key, cardId, data)}
@@ -498,6 +503,20 @@ function carryOn(cards: ChatCard[]) {
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/** For each card of a recipe being added that a later card carries on from: the question it had asked. */
+function answeredQuestions(msgs: Msg[]) {
+  const out = new Map<string, string>();
+  const last = new Map<string, number>(); // the turn of each recipe's latest card so far
+  for (const c of msgs.flatMap((m) => m.cards)) {
+    const add = asAddRecipe(c);
+    if (!add) continue;
+    const before = last.get(add.jobId);
+    if (before !== undefined) out.set(`${add.jobId} ${before}`, add.question ?? '');
+    last.set(add.jobId, add.turn ?? 0);
+  }
+  return out;
 }
 
 /** Meals proposed again further down ("make that 3 rotis"): an older card for the same meal can't be confirmed too. */

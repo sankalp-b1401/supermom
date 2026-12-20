@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from services.agent import actions, prompt, store, tools, turn
+from services.agent import actions, adding, prompt, store, tools, turn
 from services.agent import book as bookmod
 from services.agent import day as daymod
 
@@ -288,17 +288,81 @@ def test_every_tool_has_a_status_and_a_plain_schema():
 
 # ───── the cook's own recipe goes to the add-recipe agent ─────
 
-def test_their_recipe_is_handed_over_in_their_words(world):
+@pytest.fixture
+def jobs(monkeypatch):
+    """The add-recipe function: what it was asked, and what it says back."""
+    asked = []
+    reply = {"id": "job-1", "status": "QUEUED"}
+    monkeypatch.setattr(adding, "_call", lambda user, field, args: asked.append((user, field, args)) or dict(reply))
+    return asked, reply
+
+
+def test_their_recipe_is_added_in_the_background_in_their_words(world, jobs):
+    asked, _ = jobs
     said = "Add my nani's aloo methi: 4 potatoes, 2 bunches methi. Fry 10 minutes."
     k = kit()
     k.said = ["hello", said]
     out = tools.call(k, "add_recipe", {"recipe_text": "4 potatoes, 2 bunches methi, 1 tsp salt. Fry 10 minutes."})
-    assert k.cards == [{"type": "ADD_RECIPE", "data": {"ready": True, "text": said}}] and "NOT saved" in out["note"]
-    k.said.append("save https://youtu.be/abcdefghijk")
+    assert asked == [(k.book.user_id, "startImport", {"sourceType": "TEXT", "text": said, "force": False})]
+    assert k.cards == [{"type": "ADD_RECIPE", "data": {"jobId": "job-1"}}] and "NOT saved" in out["note"]
+    assert "error" in tools.call(k, "add_recipe", {"recipe_text": said}) and len(asked) == 1  # once a turn
+
+
+def test_a_video_goes_along_with_what_the_phone_read(world, jobs):
+    asked, reply = jobs
+    k = kit()
+    k.said, k.page = ["save https://youtu.be/abcdefghijk"], '{"description": "1 cup besan"}'
     tools.call(k, "add_recipe", {"recipe_text": "https://youtu.be/abcdefghijk"})
-    assert [c["data"] for c in k.cards] == [{"ready": True, "link": "https://youtu.be/abcdefghijk"}]
-    tools.call(k, "add_recipe", {})
-    assert [c["data"] for c in k.cards] == [{"ready": False}]
+    assert asked[0][2] == {"sourceType": "ARTICLE", "url": "https://youtu.be/abcdefghijk", "text": k.page, "force": False}
+    k.cards, k.said = [], [*k.said, "yes, a second copy"]
+    reply.update(id="duplicate-r1", recipeId="r1", progressMessage="You imported it.")
+    out = tools.call(k, "add_recipe", {"recipe_text": "https://youtu.be/abcdefghijk", "again": True})
+    assert asked[1][2]["force"] is True and asked[1][2]["text"] is None
+    assert k.cards == [] and "Nothing was added" in out["note"]
+
+
+def test_with_no_recipe_yet_it_is_asked_for_here(world, jobs):
+    k = kit()
+    k.said = ["I want to add my recipe"]
+    out = tools.call(k, "add_recipe", {})
+    assert jobs[0] == [] and k.cards == [] and "send it here" in out["note"]
+
+
+def test_an_answer_goes_back_to_the_recipe_being_added(world, jobs):
+    asked, _ = jobs
+    k = kit()
+    k.said = ["add it", "[voice note] potatoes and peas"]
+    assert "error" in tools.call(k, "answer_recipe_question", {}) and asked == []
+    k.adding = {"id": "job-1", "status": "NEEDS_INPUT", "agentTurn": 2, "agentMessage": "Which vegetables?"}
+    tools.call(k, "answer_recipe_question", {})
+    assert asked[0][1:] == ("replyToImport", {"jobId": "job-1", "turn": 2, "text": "potatoes and peas"})
+    assert k.cards == [{"type": "ADD_RECIPE", "data": {"jobId": "job-1", "turn": 2, "question": "Which vegetables?"}}]
+
+
+def test_the_chat_knows_how_the_recipe_is_going(monkeypatch):
+    job = {"id": "job-1", "ownerId": "me", "status": "NEEDS_INPUT", "agentMessage": "How much?",
+           "agentForm": json.dumps([{"id": "a", "label": "Besan"}])}
+    monkeypatch.setattr(adding, "gql", lambda q, v: {"getImportJob": job if v["id"] == "job-1" else None})
+    past = [{"role": "ASSISTANT", "cards": [{"type": "ADD_RECIPE", "data": json.dumps(json.dumps({"jobId": "job-1"}))}]}]
+    assert adding.in_chat("me", past) == job and adding.in_chat("other", past) is None and adding.in_chat("me", []) is None
+    assert "How much?" in adding.note(job)[0] and "Besan" in adding.note(job)[0]
+    assert "not added" in adding.note({**job, "status": "FAILED", "error": "x"})[0] and adding.note(None) == []
+
+
+def test_problems_the_cook_can_fix_are_told(monkeypatch):
+    import io
+
+    import boto3
+
+    body = {"errorType": "ValueError", "errorMessage": "That's too short."}
+    fake = type("L", (), {"invoke": lambda self, **k: {"FunctionError": "Unhandled", "Payload": io.BytesIO(json.dumps(body).encode())}})
+    monkeypatch.setattr(boto3, "client", lambda *a, **k: fake())
+    monkeypatch.setenv("IMPORT_FUNCTION", "f")
+    with pytest.raises(ValueError, match="too short"):
+        adding.start("me", text="dal")
+    body["errorType"] = "KeyError"
+    with pytest.raises(RuntimeError):
+        adding.start("me", text="dal")
 
 
 # ───── logging what they said, no more ─────

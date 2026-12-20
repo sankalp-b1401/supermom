@@ -34,7 +34,7 @@ import { colors, spacing } from '@/theme/tokens';
 const STEPS: { title: string; subtitle: string; art: ArtName }[] = [
   { title: 'What should\nI call you?', subtitle: 'Your handle credits you on shared recipes.', art: 'envelope' },
   { title: 'What do\nyou eat?', subtitle: 'Check ingredients for allergens before cooking.', art: 'basket' },
-  { title: 'What feels\nlike home?', subtitle: 'Choose one home cuisine and any favourites.', art: 'bowls' },
+  { title: 'What feels\nlike home?', subtitle: 'Choose your home cuisines and any favourites.', art: 'bowls' },
   { title: 'How do\nyou cook?', subtitle: 'I’ll plan around your kitchen and household.', art: 'cooker' },
 ];
 

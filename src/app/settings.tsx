@@ -25,8 +25,10 @@ const TILES: { section: Section; title: string; art: ArtName; summary: (p: Profi
     art: 'handi',
     summary: (p) => {
       const others = (p.favouriteCuisines ?? []).filter(Boolean);
-      if (!p.homeCuisine) return [others.join(', ')];
-      return [others.length ? `${p.homeCuisine} + ${others.length}` : p.homeCuisine];
+      const [first, ...home] = (p.homeCuisine ?? '').split(', ').filter(Boolean);
+      const more = home.length + others.length;
+      if (!first) return [others.join(', ')];
+      return [more ? `${first} + ${more}` : first];
     },
   },
   {
