@@ -4,7 +4,10 @@
   Confirm, which calls POST /actions/{id}/confirm. Single use, and it expires after 30 minutes.
 - A recipe the cook asked to keep is saved as a DRAFT, which they review in their book.
 
-The logged meal takes the action's id, so confirming twice (a retry, a double tap) can never log it twice.
+Food that looks like more than one meal gets a MEAL_SPLIT card instead: the cook logs it as one meal or shares it out,
+and Confirm brings their choice. Nothing is guessed.
+
+The logged meal takes the action's id (and the meal's name after a split), so confirming twice (a retry, a double tap) can never log it twice.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ log = logging.getLogger("agent")
 
 EXPIRES = timedelta(minutes=30)
 BACK_DAYS = 30
+ONE_MEAL_KCAL = 1200  # more than this is rarely one sitting, so the cook is asked
 USUAL_HOUR = {"BREAKFAST": 9, "LUNCH": 13, "SNACK": 17, "DINNER": 20}  # as in src/lib/meals.ts
 LOG_FIELDS = "id ownerId date mealType"
 
@@ -82,15 +86,20 @@ def eaten_at(day: str, meal: str, now: datetime) -> datetime:
     """Now for the meal of the moment, its usual hour for an earlier one. Never in the future."""
     d = datetime.fromisoformat(day)
     usual = now.replace(year=d.year, month=d.month, day=d.day, hour=USUAL_HOUR[meal], minute=0, second=0, microsecond=0)
+    return now if day == now.date().isoformat() and (meal == meal_now(now) or usual > now) else usual
+
+
+def meal_now(now: datetime) -> str:
     h = now.hour
-    current = "BREAKFAST" if h < 11 else "LUNCH" if h < 16 else "SNACK" if h < 19 else "DINNER"
-    return now if day == now.date().isoformat() and (meal == current or usual > now) else usual
+    return "BREAKFAST" if h < 11 else "LUNCH" if h < 16 else "SNACK" if h < 19 else "DINNER"
 
 
-def propose_meal(user_id: str, conversation_id: str, now: datetime, meal: str, day: str | None, foods_text: str | None,
-                 recipes: list[dict] | None) -> dict:
-    """Saves the proposal → the MEAL_LOG_CONFIRM card. Raises ValueError."""
-    if meal not in USUAL_HOUR:
+def propose_meal(user_id: str, conversation_id: str, now: datetime, meal: str | None, day: str | None,
+                 foods_text: str | None, recipes: list[dict] | None, one_meal: bool = False, several: bool = False,
+                 check=lambda day, meal, items: None) -> dict:
+    """Saves the proposal → the MEAL_LOG_CONFIRM card, or MEAL_SPLIT when it looks like several meals. `check` sees the
+    items first and may refuse. Raises ValueError."""
+    if meal is not None and meal not in USUAL_HOUR:
         raise ValueError("meal_type must be BREAKFAST, LUNCH, SNACK or DINNER.")
     try:
         when = datetime.fromisoformat(day).date() if day else now.date()
@@ -106,12 +115,16 @@ def propose_meal(user_id: str, conversation_id: str, now: datetime, meal: str, d
         items += read_foods(foods_text)
     if not items:
         raise ValueError("Say what they ate: `foods` as text, or `recipes` from their book.")
+    check(when.isoformat(), meal, items)
     totals = add_up([{"items": items}])
+    split = not one_meal and (several or totals["calories"] >= ONE_MEAL_KCAL)
+    meal = meal or meal_now(now)
     stored = [{**i, "nutrition": {**i["nutrition"], "micros": json.dumps(i["nutrition"].get("micros") or {})}}
               if i.get("nutrition") else i for i in items]
     expires = datetime.now(timezone.utc) + EXPIRES
     payload = {
         "conversationId": conversation_id,
+        **({"eatenAt": {m: _utc(eaten_at(when.isoformat(), m, now)) for m in USUAL_HOUR}} if split else {}),
         "log": {"date": when.isoformat(), "mealType": meal, "eatenAt": _utc(eaten_at(when.isoformat(), meal, now)),
                 "items": stored, "totals": {**totals, "micros": json.dumps(totals["micros"])}, "source": "AGENT"},
     }
@@ -119,7 +132,7 @@ def propose_meal(user_id: str, conversation_id: str, now: datetime, meal: str, d
                {"in": {"ownerId": user_id, "type": "LOG_MEAL", "payload": json.dumps(payload),
                        "expiresAt": _utc(expires), "ttl": int(expires.timestamp())}})["createPendingAction"]
     return {
-        "type": "MEAL_LOG_CONFIRM", "actionId": made["id"], "state": "PENDING",
+        "type": "MEAL_SPLIT" if split else "MEAL_LOG_CONFIRM", "actionId": made["id"], "state": "PENDING",
         "data": {"date": when.isoformat(), "mealType": meal, "expiresAt": _utc(expires),
                  "items": [{**{k: v for k, v in i.items() if k != "nutrition"},
                             "calories": (i.get("nutrition") or {}).get("calories")} for i in items],
@@ -145,18 +158,91 @@ def _logged(user_id: str, action_id: str) -> dict | None:
     return m if m and m.get("ownerId") == user_id else None
 
 
-def _finish(action: dict, state: str) -> None:
+def _finish(action: dict, state: str, data: dict | None = None) -> None:
     """Marks the card in the saved message and drops the action. Never undoes what was already done."""
     try:
-        store.mark_card(action["ownerId"], _payload(action["payload"]).get("conversationId"), action["id"], state)
+        store.mark_card(action["ownerId"], _payload(action["payload"]).get("conversationId"), action["id"], state, data)
         gql("mutation D($in: DeletePendingActionInput!) { deletePendingAction(input: $in) { id } }",
             {"in": {"id": action["id"]}})
     except Exception:  # noqa: BLE001
         log.exception("could not tidy up action %s", action["id"])
 
 
-def confirm(user_id: str, action_id: str) -> dict:
-    """Runs the action → {"state", "log"}. Raises ActionGone."""
+def share(items: list[dict], amount: list[float]) -> list[dict]:
+    """The part of each item eaten at one meal, with its weight and nutrition in proportion."""
+    out = []
+    for i, n in zip(items, amount):
+        if n <= 0:
+            continue
+        key = "servings" if i["kind"] == "RECIPE" else "quantity"
+        f = n / (i.get(key) or 1)
+        part = {**i, key: round(n, 2), **({"grams": round(i["grams"] * f, 1)} if i.get("grams") else {})}
+        if i.get("nutrition"):
+            facts = i["nutrition"]
+            part["nutrition"] = {
+                **{k: round(facts[k] * f, 0 if k in ("calories", "sodiumMg") else 1) for k in MACROS
+                   if isinstance(facts.get(k), (int, float))},
+                "micros": {k: round(v * f, 2) for k, v in micros_of(facts.get("micros")).items()
+                           if isinstance(v, (int, float))}}
+        out.append(part)
+    return out
+
+
+def read_split(items: list[dict], meals) -> dict[str, list[float]]:
+    """{"LUNCH": [5, 2], "DINNER": [5, 2]}: how much of each item was eaten when. All of it must be placed, no more and
+    no less. Raises ValueError."""
+    if not isinstance(meals, dict) or not meals or not set(meals) <= set(USUAL_HOUR):
+        raise ValueError("Choose which meal this was first.")
+    for amounts in meals.values():
+        if not isinstance(amounts, list) or len(amounts) != len(items) or not all(
+                isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n < 10_000 for n in amounts):
+            raise ValueError("Those amounts don't look right. Please check them.")
+    for at, i in enumerate(items):
+        total = (i.get("servings") if i["kind"] == "RECIPE" else i.get("quantity")) or 1
+        if abs(sum(m[at] for m in meals.values()) - total) > 0.05:
+            raise ValueError(f"Share out all of the {i['name']} first.")
+    return {m: meals[m] for m in USUAL_HOUR if m in meals and any(meals[m])}
+
+
+def _confirm_split(user_id: str, action: dict, meals) -> dict:
+    """Logs each meal the cook shared the food into. Retrying never logs one twice: each has its own fixed id."""
+    payload = _payload(action["payload"])
+    log_, wanted = payload["log"], read_split(payload["log"]["items"], meals)
+    made = []
+    for meal, amounts in wanted.items():
+        log_id = f"{action['id']}-{meal}"
+        entry = _logged(user_id, log_id)
+        if not entry:
+            items = share(log_["items"], amounts)
+            totals = add_up([{"items": items}])
+            entry = _create({
+                "id": log_id, "ownerId": user_id, "date": log_["date"], "mealType": meal, "source": log_["source"],
+                "eatenAt": payload["eatenAt"][meal], "totals": {**totals, "micros": json.dumps(totals["micros"])},
+                "items": [{**i, "nutrition": {**i["nutrition"], "micros": json.dumps(i["nutrition"]["micros"])}}
+                          if i.get("nutrition") else i for i in items]})
+        made.append({k: entry[k] for k in ("id", "date", "mealType")})
+    card = next((c for m in store.history(payload["conversationId"], 50) for c in m.get("cards") or []
+                 if c and c.get("actionId") == action["id"]), None)
+    _finish(action, "CONFIRMED", {**_payload(card["data"]), "meals": wanted} if card else None)
+    return {"state": "CONFIRMED", "log": made[0], "meals": wanted}
+
+
+def _create(entry: dict) -> dict:
+    """Creates a meal log. The whole record is asked back so screens that listen for meals get all of it."""
+    try:
+        return gql(f"""mutation L($in: CreateMealLogInput!) {{ createMealLog(input: $in) {{ {LOG_FIELDS} eatenAt source
+                   totals {{ {FACTS} }} items {{ kind recipeId name servings quantity unit grams nutrition {{ {FACTS} }} }}
+                   createdAt updatedAt }} }}""", {"in": entry})["createMealLog"]
+    except RuntimeError:
+        made = _logged(entry["ownerId"], entry["id"])  # a second tap at the same moment got there first
+        if not made:
+            raise
+        return made
+
+
+def confirm(user_id: str, action_id: str, meals=None) -> dict:
+    """Runs the action → {"state", "log"}. `meals` is the cook's choice on a MEAL_SPLIT card. Raises ActionGone, or
+    ValueError for a choice that doesn't add up."""
     action = _load(user_id, action_id)
     done = _logged(user_id, action_id)
     if done:
@@ -168,16 +254,10 @@ def confirm(user_id: str, action_id: str) -> dict:
     if datetime.fromisoformat(action["expiresAt"].replace("Z", "+00:00")) < datetime.now(timezone.utc):
         _finish(action, "EXPIRED")
         raise ActionGone("This card has expired. Ask me to log it again.")
-    entry = {**_payload(action["payload"])["log"], "id": action_id, "ownerId": user_id}
-    try:
-        # The whole record is asked back so screens that listen for meals get all of it.
-        made = gql(f"""mutation L($in: CreateMealLogInput!) {{ createMealLog(input: $in) {{ {LOG_FIELDS} eatenAt source
-                   totals {{ {FACTS} }} items {{ kind recipeId name servings quantity unit grams nutrition {{ {FACTS} }} }}
-                   createdAt updatedAt }} }}""", {"in": entry})["createMealLog"]
-    except RuntimeError:
-        made = _logged(user_id, action_id)  # a second tap at the same moment got there first
-        if not made:
-            raise
+    payload = _payload(action["payload"])
+    if payload.get("eatenAt"):
+        return _confirm_split(user_id, action, meals)
+    made = _create({**payload["log"], "id": action_id, "ownerId": user_id})
     _finish(action, "CONFIRMED")
     return {"state": "CONFIRMED", "log": {k: made[k] for k in ("id", "date", "mealType")}}
 

@@ -133,7 +133,7 @@ class Day:
             for m in eaten[-4:]:
                 day = "today" if m["date"] == self.today.isoformat() else "yesterday"
                 foods = ", ".join(i["name"] for i in (m.get("items") or [])[:5] if i)
-                lines.append(f"ate: {m['mealType'].lower()} {day}: {foods}")
+                lines.append(f"already logged: {m['mealType'].lower()} {day}: {foods}")
             if not now:
                 lines.append("today so far: nothing logged")
         except Exception as e:  # noqa: BLE001

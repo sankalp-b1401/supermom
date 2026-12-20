@@ -368,7 +368,7 @@ const schema = a
       .authorization((allow) => [allow.ownerDefinedIn('ownerId').identityClaim('sub')]),
 
     ChatRole: a.enum(['USER', 'ASSISTANT', 'SYSTEM']),
-    CardType: a.enum(['RECIPE_SUGGESTION', 'COOKING_TIMELINE', 'NUTRITION_GAP', 'MEAL_LOG_CONFIRM', 'RECIPE_SAVED']),
+    CardType: a.enum(['RECIPE_SUGGESTION', 'COOKING_TIMELINE', 'NUTRITION_GAP', 'MEAL_LOG_CONFIRM', 'RECIPE_SAVED', 'KITCHEN_CHECK', 'PREREQUISITES', 'MEAL_SPLIT', 'MEALS_LOGGED', 'ADD_RECIPE']),
     CardState: a.enum(['PENDING', 'CONFIRMED', 'CANCELLED', 'EXPIRED']),
     /** Rich card in a chat reply. `actionId` links a confirm button to a PendingAction. */
     UiCard: a.customType({

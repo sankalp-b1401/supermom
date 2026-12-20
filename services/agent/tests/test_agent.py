@@ -147,6 +147,7 @@ class Fakes:
         monkeypatch.setattr(store, "open_conversation", self.open)
         monkeypatch.setattr(store, "history", lambda cid, limit=20: [{"role": "USER", "content": "earlier"}])
         monkeypatch.setattr(store, "add_message", self.add)
+        monkeypatch.setattr(store, "rename", lambda cid, text: store.title_from(text))
 
     def verify(self, header):
         if header != "Bearer good":
@@ -197,7 +198,7 @@ def test_chat_streams_and_saves(monkeypatch):
     res = client().post("/chat", json={"text": "  I have 30 minutes for breakfast "}, headers={"Authorization": "Bearer good"})
     assert res.status_code == 200 and res.headers["content-type"].startswith("text/event-stream")
     evs = events(res)
-    assert evs[0] == ("meta", {"conversationId": "conv-new", "title": "I have 30 minutes for breakfast", "remaining": 55})
+    assert evs[0] == ("meta", {"conversationId": "conv-new", "title": "I have 30 minutes for breakfast", "remaining": quota.DAILY_MESSAGES - 5})
     assert evs[-1] == ("done", {"messageId": "m2"})
     reply = "".join(d["delta"] for e, d in evs if e == "text")
     assert reply == reply_text
@@ -307,12 +308,25 @@ def test_voice_note_is_transcribed_saved_and_heard(monkeypatch):
     key = "imports/ap-south-1:me/v.m4a"
     evs = events(client().post("/chat", json={"voice": {"key": key, "ms": 3000}},
                                headers={"Authorization": "Bearer good", "X-Id-Token": "idtok"}))
-    assert [e for e, _ in evs] == ["meta", "tool_status", "transcript", "done"]
+    assert [e for e, _ in evs] == ["meta", "tool_status", "transcript", "meta", "done"]
     assert evs[0][1]["title"] == "Voice note"
+    assert evs[3][1]["title"] == "mom wala dal tadka kaise banaun"
     assert evs[2][1] == {"text": "mom wala dal tadka kaise banaun"}
     assert seen["text"] == "[voice note] mom wala dal tadka kaise banaun"
     assert f.saved[0]["role"] == "USER" and f.saved[0]["voice"] == {
         "key": key, "ms": 3000, "transcript": "mom wala dal tadka kaise banaun"}
+
+
+def test_voice_chat_is_titled_from_the_first_words_heard(monkeypatch):
+    named = {}
+    monkeypatch.setattr(store, "gql", lambda q, v: named.update(v["in"]) or {})
+    silent = {"role": "USER", "content": "", "voice": {"transcript": ""}}
+    said = {"role": "USER", "content": "", "voice": {"transcript": "guests aa rahe hain"}}
+    assert api._rename("c1", [silent, {"role": "ASSISTANT", "content": "Try again?"}, said]) == "guests aa rahe hain"
+    assert named == {"id": "c1", "title": "guests aa rahe hain"}
+    assert api._rename("c1", [silent]) is None
+    monkeypatch.setattr(store, "gql", lambda q, v: 1 / 0)
+    assert api._rename("c1", [said]) is None
 
 
 def test_voice_notes_in_history():
@@ -329,10 +343,12 @@ def test_card_answers(monkeypatch):
     Fakes(monkeypatch)
     seen = []
 
-    def confirm(uid, aid):
+    def confirm(uid, aid, meals=None):
         seen.append((uid, aid))
         if aid == "old":
             raise api.actions.ActionGone("This card has expired.")
+        if aid == "odd":
+            raise ValueError("Share out all of the Rotis first.")
         if aid == "bad":
             raise RuntimeError("AppSync: secret detail")
         return {"state": "CONFIRMED", "log": {"id": aid}}
@@ -342,6 +358,7 @@ def test_card_answers(monkeypatch):
     assert c.post("/actions/a1/confirm").status_code == 401 and seen == []
     assert c.post("/actions/a1/confirm", headers=good).json()["state"] == "CONFIRMED" and seen == [("user-1", "a1")]
     assert c.post("/actions/old/confirm", headers=good).status_code == 410
+    assert c.post("/actions/odd/confirm", headers=good, json={"meals": {"LUNCH": [1]}}).status_code == 400
     res = c.post("/actions/bad/confirm", headers=good)
     assert res.status_code == 500 and "secret" not in res.text
     assert c.post("/actions/a1/delete", headers=good).status_code == 422

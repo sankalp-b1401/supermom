@@ -9,6 +9,7 @@ from services.shared.appsync import gql
 
 HISTORY = 20  # messages of history the agent sees (plan: "last 20 ChatMessages")
 TITLE_CHARS = 60
+VOICE_TITLE = "Voice note"  # a chat opened with a voice note, until its words are known
 
 MSG_FIELDS = ("id conversationId role content cards { type data actionId state } voice { key ms transcript } "
               "interrupted createdAt")
@@ -39,6 +40,14 @@ def open_conversation(user_id: str, conversation_id: str | None, first_text: str
         "mutation M($in: CreateConversationInput!) { createConversation(input: $in) { id ownerId title lastMessageAt } }",
         {"in": {"ownerId": user_id, "title": title_from(first_text), "lastMessageAt": now_iso()}},
     )["createConversation"]
+
+
+def rename(conversation_id: str, text: str) -> str:
+    """Titles one of the caller's conversations (already checked by open_conversation) from this message."""
+    title = title_from(text)
+    gql("mutation M($in: UpdateConversationInput!) { updateConversation(input: $in) { id } }",
+        {"in": {"id": conversation_id, "title": title}})
+    return title
 
 
 def history(conversation_id: str, limit: int = HISTORY) -> list[dict]:
@@ -80,14 +89,19 @@ def add_message(user_id: str, conversation_id: str, role: str, content: str, *, 
     return created
 
 
-def mark_card(user_id: str, conversation_id: str | None, action_id: str, state: str) -> bool:
-    """Sets the state of the card with this action, so it still shows as done when the chat is opened again."""
+def mark_card(user_id: str, conversation_id: str | None, action_id: str, state: str,
+              data: dict | None = None) -> bool:
+    """Sets the state (and data, if given) of the card with this action, so it still shows as done when the chat is
+    opened again."""
+    import json
+
+    change = {"state": state, **({"data": json.dumps(data)} if data is not None else {})}
     for m in reversed(history(conversation_id, 50) if conversation_id else []):
         cards = [c for c in m.get("cards") or [] if c]
         if not any(c.get("actionId") == action_id for c in cards):
             continue
         out = [{**{k: v for k, v in c.items() if v is not None},
-                **({"state": state} if c.get("actionId") == action_id else {})} for c in cards]
+                **(change if c.get("actionId") == action_id else {})} for c in cards]
         msg = gql("query Q($id: ID!) { getChatMessage(id: $id) { id ownerId } }", {"id": m["id"]})["getChatMessage"]
         if not msg or msg.get("ownerId") != user_id:
             return False

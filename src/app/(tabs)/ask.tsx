@@ -1,15 +1,15 @@
 import { router, useFocusEffect } from 'expo-router';
-import { CalendarDays, History, Timer, Utensils, type LucideIcon } from 'lucide-react-native';
+import { History, SquarePen } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AskBox } from '@/components/AskBox';
 import { Screen } from '@/components/Screen';
-import { Art, Confirm, Link, Notice, RoundButton, Row, Sheet, Skeleton, Text, toast } from '@/components/ui';
+import { Art, Confirm, Link, Notice, RoundButton, Sheet, Skeleton, Text, toast } from '@/components/ui';
 import { STARTERS, deleteConversation, listConversations, type Conversation } from '@/lib/agent';
-import { colors, ICON_STROKE, radii } from '@/theme/tokens';
+import { colors, radii } from '@/theme/tokens';
 
-const RECENT = 5; // on the page; History has them all
+const RECENT = 3; // on the page; History has them all
 
 /** "12:40 pm" today, "Yesterday", a weekday this week, else "17 Dec". */
 function when(iso: string) {
@@ -25,7 +25,7 @@ function when(iso: string) {
 const newChat = (q?: string) =>
   router.push({ pathname: '/chat/[id]', params: q ? { id: 'new', q } : { id: 'new', focus: '1' } });
 
-/** Ask tab (F5): three ways to start a chat, the past chats, and the Ask bar. Long-press a chat to delete it. */
+/** Ask tab (F5): four things to ask Supermom, the latest chats, and the Ask bar. Long-press a chat to delete it. */
 export default function AskScreen() {
   const [chats, setChats] = useState<Conversation[] | null>(null);
   const [error, setError] = useState(false);
@@ -48,12 +48,10 @@ export default function AskScreen() {
   useFocusEffect(load);
 
   const row = (c: Conversation, i: number) => (
-    <Row
+    <Pressable
       key={c.id}
-      line={i > 0}
-      light
-      title={c.title}
-      note={when(c.lastMessageAt)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.chat, i > 0 && styles.line, pressed && { opacity: 0.6 }]}
       onPress={() => {
         setHistory(false);
         router.push({ pathname: '/chat/[id]', params: { id: c.id, title: c.title } });
@@ -61,8 +59,14 @@ export default function AskScreen() {
       onLongPress={() => {
         setHistory(false);
         setDeleting(c);
-      }}
-    />
+      }}>
+      <Text style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>
+        {c.title}
+      </Text>
+      <Text variant="caption" color="muted">
+        {when(c.lastMessageAt)}
+      </Text>
+    </Pressable>
   );
 
   return (
@@ -70,37 +74,44 @@ export default function AskScreen() {
       <Screen dock={<AskBox />}>
         <View style={styles.between}>
           <Text variant="eyebrow">Your kitchen assistant</Text>
-          <RoundButton icon={History} label="Past conversations" onPress={() => setHistory(true)} />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <RoundButton icon={History} label="Past conversations" onPress={() => setHistory(true)} />
+            <RoundButton icon={SquarePen} label="New chat" onPress={() => newChat()} />
+          </View>
         </View>
         <View style={{ alignItems: 'center', gap: 4 }}>
-          <Art name="handi" size={154} />
+          <Art name="handi" size={128} />
           <Text variant="title" align="center" accessibilityRole="header">
             What’s cooking?
           </Text>
         </View>
         <View style={styles.tiles}>
-          <Tile icon={Timer} title="Quick dinner" onPress={() => newChat(STARTERS.quick)} />
-          <Tile icon={CalendarDays} title="Plan a menu" deep onPress={() => newChat(STARTERS.menu)} />
-          <Tile icon={Utensils} title="Log a meal" onPress={() => newChat(STARTERS.log)} />
+          <Tile ask={STARTERS.quick} />
+          <Tile ask={STARTERS.menu} />
+          <Tile ask={STARTERS.goal} />
+          <Tile ask={STARTERS.log} />
         </View>
-        <View style={styles.between}>
-          <Text variant="heading">Conversations</Text>
-          <Link title="New chat" onPress={() => newChat()} />
-        </View>
-        {chats ? (
-          chats.length ? (
-            <View>{chats.slice(0, RECENT).map(row)}</View>
+        <View style={{ gap: 4, marginTop: 12 }}>
+          <Text variant="label" color="burgundy" accessibilityRole="header">
+            Recent conversations
+          </Text>
+          {chats ? (
+            chats.length ? (
+              <View>{chats.slice(0, RECENT).map(row)}</View>
+            ) : (
+              <Text variant="small" color="muted">
+                Your chats will be kept here.
+              </Text>
+            )
+          ) : error ? (
+            <Notice right={<Link title="Try again" onPress={load} />}>Couldn’t load your chats.</Notice>
           ) : (
-            <Text color="muted">Your chats will be kept here.</Text>
-          )
-        ) : error ? (
-          <Notice right={<Link title="Try again" onPress={load} />}>Couldn’t load your chats.</Notice>
-        ) : (
-          <View style={{ gap: 12 }}>
-            <Skeleton height={58} />
-            <Skeleton height={58} />
-          </View>
-        )}
+            <View style={{ gap: 8 }}>
+              <Skeleton height={36} />
+              <Skeleton height={36} />
+            </View>
+          )}
+        </View>
       </Screen>
 
       <Sheet visible={history} onClose={() => setHistory(false)} title="Conversations">
@@ -137,15 +148,15 @@ export default function AskScreen() {
   );
 }
 
-function Tile({ icon: Icon, title, deep, onPress }: { icon: LucideIcon; title: string; deep?: boolean; onPress: () => void }) {
+/** One thing to ask, in the words that are sent. */
+function Tile({ ask }: { ask: string }) {
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.tile, deep && { backgroundColor: colors.burgundy }, pressed && { opacity: 0.8 }]}>
-      <Icon size={22} strokeWidth={ICON_STROKE} color={deep ? colors.background : colors.burgundy} />
-      <Text variant="label" color={deep ? 'background' : 'burgundy'} style={{ fontSize: 13 }}>
-        {title}
+      onPress={() => newChat(ask)}
+      style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}>
+      <Text color="burgundy" style={{ fontSize: 14, lineHeight: 20 }}>
+        {ask}
       </Text>
     </Pressable>
   );
@@ -153,6 +164,9 @@ function Tile({ icon: Icon, title, deep, onPress }: { icon: LucideIcon; title: s
 
 const styles = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  tiles: { flexDirection: 'row', gap: 10 },
-  tile: { flex: 1, minHeight: 81, gap: 9, paddingVertical: 16, paddingHorizontal: 9, borderRadius: radii.xl, backgroundColor: colors.cream },
+  chat: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
+  line: { borderTopWidth: 1, borderTopColor: colors.line },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  // Two to a row: wider than a third, so a third never fits beside them.
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: 76, justifyContent: 'center', padding: 16, borderRadius: radii.md, backgroundColor: colors.cream },
 });

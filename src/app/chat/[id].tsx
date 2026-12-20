@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { ArrowUp, Mic, RotateCcw, SquarePen } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
+import { Keyboard, StyleSheet, TextInput, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 
 import { ComposerAction, ComposerBar } from '@/components/AskBox';
 import { Bubble } from '@/components/chat/Bubble';
@@ -12,7 +12,7 @@ import { Thinking } from '@/components/chat/Thinking';
 import { VoiceNote } from '@/components/chat/VoiceNote';
 import { Page, TopBar } from '@/components/Page';
 import { Blank, Link, Recovery, Rise, RoundButton, Skeleton, Text, textStyle } from '@/components/ui';
-import { AgentError, asMeal, type CardState, loadMessages, sendChat, type ChatCard, type VoiceAttachment } from '@/lib/agent';
+import { AgentError, asKitchen, asMeal, asNeeds, asSplit, type CardState, loadMessages, sendChat, type ChatCard, type VoiceAttachment } from '@/lib/agent';
 import { uploadForImport } from '@/lib/imports';
 import { useSignedUrl } from '@/lib/recipe-photos';
 import { colors, fonts } from '@/theme/tokens';
@@ -330,6 +330,20 @@ export default function ChatScreen() {
       ),
     );
 
+  /** The cook confirmed a card with their own choices (kitchen, split meals): it keeps them, and is locked from here on. */
+  const setDone = (key: string, cardId: string, data: unknown) => {
+    const m = msgs.find((x) => x.key === key);
+    const cards = (m?.cards ?? []).map((c) => (c.actionId === cardId ? { ...c, data, state: 'CONFIRMED' as const } : c));
+    const asked = cards.filter((c) => asKitchen(c) || asNeeds(c));
+    setMsgs((ms) =>
+      ms.map((m) =>
+        m.key === key ? { ...m, cards: m.cards.map((c) => (c.actionId === cardId ? { ...c, data, state: 'CONFIRMED' as const } : c)) } : m,
+      ),
+    );
+    // The last thing a plan waited for: carry on at once.
+    if (asked.some((c) => c.actionId === cardId) && asked.every((c) => c.state === 'CONFIRMED') && !busy && m === msgs[msgs.length - 1]) void send(carryOn(cards));
+  };
+
   /** A fresh, empty chat, in place. It is only kept once something is sent. */
   const startNew = () => {
     chat.current++;
@@ -392,7 +406,10 @@ export default function ChatScreen() {
                 style={styles.input}
               />
               {draft.trim() ? (
-                <ComposerAction icon={ArrowUp} label="Send" disabled={busy} onPress={() => void send(draft)} />
+                <ComposerAction icon={ArrowUp} label="Send" disabled={busy} onPress={() => {
+                    Keyboard.dismiss();
+                    void send(draft);
+                  }} />
               ) : (
                 <ComposerAction icon={Mic} label="Record a voice note" disabled={busy} onPress={() => setRecording(true)} />
               )}
@@ -443,7 +460,12 @@ export default function ChatScreen() {
             // The server saves the reply just after its cards arrive: a tap waits for that.
             locked={busy && i === msgs.length - 1}
             replaced={newerMeals(msgs, i)}
+            conversationId={cid}
+            newerKitchen={msgs.slice(i + 1).some((x) => x.cards.some((c) => asKitchen(c)))}
             onState={(actionId, state) => setCardState(m.key, actionId, state)}
+            onDone={(cardId, data) => setDone(m.key, cardId, data)}
+            onAddMeal={!busy && i === msgs.length - 1 ? () => input.current?.focus() : undefined}
+            onContinue={!busy && i === msgs.length - 1 ? () => void send(carryOn(m.cards)) : undefined}
           />
           {m.error && (
             <Rise style={[styles.error, m.from === 'user' && { alignSelf: 'flex-end' }]}>
@@ -461,6 +483,23 @@ export default function ChatScreen() {
   );
 }
 
+/** The cook's answers on the cards of one reply, as their next message. */
+function carryOn(cards: ChatCard[]) {
+  const needs = cards.flatMap((c) => {
+    const n = asNeeds(c);
+    return n ? n.items.map((i, at) => ({ need: i.need, have: n.have?.[at] })) : [];
+  });
+  const list = (have: boolean) => needs.filter((n) => n.have === have).map((n) => n.need).join(', ');
+  return [
+    list(true) && `Ready: ${list(true)}.`,
+    list(false) && `Not ready: ${list(false)}.`,
+    cards.some((c) => asKitchen(c)) && 'My kitchen is confirmed.',
+    'Please carry on.',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** Meals proposed again further down ("make that 3 rotis"): an older card for the same meal can't be confirmed too. */
 function newerMeals(msgs: Msg[], index: number) {
   return new Set(
@@ -469,7 +508,8 @@ function newerMeals(msgs: Msg[], index: number) {
       .flatMap((m) => m.cards)
       .flatMap((c) => {
         const meal = asMeal(c);
-        return meal ? [`${meal.date} ${meal.mealType}`] : [];
+        const split = asSplit(c);
+        return meal ? [`${meal.date} ${meal.mealType}`, meal.date] : split ? [split.date] : [];
       }),
   );
 }

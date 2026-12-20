@@ -120,7 +120,7 @@ def test_context_lines(world):
     world.rows["MealLog"]["m1"] = {"id": "m1", "ownerId": ME, "date": "2026-12-20", "mealType": "BREAKFAST",
                                    "eatenAt": "x", "totals": {"calories": 250, "proteinG": 8}, "items": [{"name": "Poha"}]}
     lines = kit().day.brief()
-    assert "today so far: 250 kcal · protein 8 g" in lines and "ate: breakfast today: Poha" in lines
+    assert "today so far: 250 kcal · protein 8 g" in lines and "already logged: breakfast today: Poha" in lines
     assert "Protein 38 of at least 60 g today (behind)" in lines[-1] or "(on track)" in lines[-1]
 
 
@@ -144,25 +144,26 @@ def test_allergy_groups(allergy, line, bad):
 
 # ───── the scheduler tool ─────
 
+HAVE = {"burners": 2, "pressure_cookers": 1}  # said in the chat, so no card is needed
+
 def test_schedule_uses_saved_steps_and_the_kitchen(world):
     k = kit()
-    out = tools.call(k, "plan_cooking_schedule", {"ready_by": "14:00", "dishes": [
+    out = tools.call(k, "plan_cooking_schedule", {"prerequisites": [], "kitchen": HAVE, "ready_by": "14:00", "dishes": [
         {"name": "Rajma", "recipe_id": "r1"},
         {"name": "Rotis", "best_fresh": True, "steps": [
             {"task": "Knead", "duration_min": 10, "resource": "PARAAT", "hands_on": True},
             {"task": "Cook", "duration_min": 20, "resource": "BURNER", "hands_on": True}]}]})
     assert out["ready"] == "14:00" and out["total_minutes"] == 45 and "assumed" not in out
     assert k.cards[0]["type"] == "COOKING_TIMELINE" and k.cards[0]["data"]["dishes"] == ["Rajma", "Rotis"]
-    tools.call(k, "plan_cooking_schedule", {"dishes": [{"name": "Rajma", "recipe_id": "r1"}]})
+    tools.call(k, "plan_cooking_schedule", {"prerequisites": [], "kitchen": HAVE, "dishes": [{"name": "Rajma", "recipe_id": "r1"}]})
     assert len(k.cards) == 1  # a new plan replaces the old one
 
 
 def test_schedule_problems_come_back_as_words(world):
-    assert "No recipe with id x1" in tools.call(kit(), "plan_cooking_schedule", {"dishes": [{"recipe_id": "x1"}]})["error"]
-    assert tools.call(kit(), "plan_cooking_schedule", {}) == {"error": "Missing: dishes."}
-    out = tools.call(kit(kitchen=None), "plan_cooking_schedule", {"dishes": [{"name": "R", "recipe_id": "r1"}],
-                                                                  "kitchen": {"burners": 1}})
-    assert "2 burners" not in out["assumed"] and "pressure cooker" in out["assumed"]
+    assert "No recipe with id x1" in tools.call(kit(), "plan_cooking_schedule", {"prerequisites": [], "kitchen": HAVE, "dishes": [{"recipe_id": "x1"}]})["error"]
+    assert tools.call(kit(), "plan_cooking_schedule", {}) == {"error": "Missing: dishes, prerequisites."}
+    out = tools.call(kit(kitchen=None), "plan_cooking_schedule", {"prerequisites": [], "kitchen": HAVE, "dishes": [{"name": "R", "recipe_id": "r1"}]})
+    assert "timeline" in out and "assumed" not in out
 
 
 # ───── logging a meal needs the cook ─────
@@ -283,3 +284,44 @@ def test_every_tool_has_a_status_and_a_plain_schema():
         walk(schema)
         assert "user" not in json.dumps(list(schema["properties"])).lower() and description
     assert len(tools.build(kit())) == len(tools.SPECS)
+
+
+# ───── the cook's own recipe goes to the add-recipe agent ─────
+
+def test_their_recipe_is_handed_over_in_their_words(world):
+    said = "Add my nani's aloo methi: 4 potatoes, 2 bunches methi. Fry 10 minutes."
+    k = kit()
+    k.said = ["hello", said]
+    out = tools.call(k, "add_recipe", {"recipe_text": "4 potatoes, 2 bunches methi, 1 tsp salt. Fry 10 minutes."})
+    assert k.cards == [{"type": "ADD_RECIPE", "data": {"ready": True, "text": said}}] and "NOT saved" in out["note"]
+    k.said.append("save https://youtu.be/abcdefghijk")
+    tools.call(k, "add_recipe", {"recipe_text": "https://youtu.be/abcdefghijk"})
+    assert [c["data"] for c in k.cards] == [{"ready": True, "link": "https://youtu.be/abcdefghijk"}]
+    tools.call(k, "add_recipe", {})
+    assert [c["data"] for c in k.cards] == [{"ready": False}]
+
+
+# ───── logging what they said, no more ─────
+
+def test_amounts_are_asked_never_guessed(world):
+    k = kit()
+    k.said = ["log rajma chawal for lunch"]
+    assert "how much" in tools.call(k, "propose_meal_log", {"meal_type": "LUNCH", "foods": "1 banana"})["error"] and k.cards == []
+    k.said.append("2 rotis")
+    assert tools.call(k, "propose_meal_log", {"meal_type": "LUNCH", "foods": "2 rotis"})["card_shown"]
+
+
+def test_meals_they_named_get_a_card_each(world):
+    k = kit()
+    k.said = ["1 banana in the morning and 2 rotis at lunch"]
+    assert "each meal" in tools.call(k, "propose_meal_log", {"foods": "1 banana, 2 rotis", "several_meals": True})["error"]
+    for meal, food in (("BREAKFAST", "1 banana"), ("LUNCH", "2 rotis")):
+        tools.call(k, "propose_meal_log", {"meal_type": meal, "foods": food})
+    assert [c["data"]["mealType"] for c in k.cards] == ["BREAKFAST", "LUNCH"]
+
+
+def test_a_dish_from_their_book_keeps_its_nutrition(world):
+    k = kit()
+    tools.call(k, "propose_meal_log", {"meal_type": "DINNER", "foods": "2 katori Mom's Rajma, 3 rotis"})
+    assert [(i["kind"], i["name"]) for i in k.cards[0]["data"]["items"]] == [("RECIPE", "Mom's Rajma"), ("FOOD", "Rotis")]
+    assert k.cards[0]["data"]["items"][0]["calories"] == 600

@@ -11,6 +11,7 @@ standing around wins.
 
 from __future__ import annotations
 
+import re
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -48,6 +49,9 @@ class Step:
         return out + (["COOK"] if self.hands_on else [])
 
 
+FRESH = re.compile(r"\b(roti|chapati|phulka|naan|puri|poori|paratha|dosa|pakora|bhatura|kulcha)", re.I)
+
+
 def read(dishes: list[dict]) -> tuple[list[str], list[Step], list[bool], int]:
     """The model's dishes as steps → (names, steps, "best fresh" flags, how many times were guessed)."""
     if not dishes:
@@ -61,7 +65,7 @@ def read(dishes: list[dict]) -> tuple[list[str], list[Step], list[bool], int]:
         if not raw:
             raise PlanError(f"“{name}” has no steps. Give its steps, or a recipe_id from their book that has them.")
         names.append(name)
-        fresh.append(bool(dish.get("best_fresh")))
+        fresh.append(bool(dish.get("best_fresh")) or bool(FRESH.search(name)))
         base = len(steps)
         for n, s in enumerate(raw):
             minutes = s.get("duration_min")
@@ -202,7 +206,8 @@ def when(minutes: int, now: datetime, start_at: str | None = None, ready_by: str
         latest = due - timedelta(minutes=minutes)
         earliest = begin or soon
         late = max(0, round((earliest - latest).total_seconds() / 60))
-        begin = earliest if late else latest
+        # Cutting it fine helps nobody: with under 45 minutes to spare, start now and be ready early.
+        begin = earliest if late or not begin and latest - earliest < timedelta(minutes=45) else latest
     begin = begin or soon
     return {"start": begin, "ready": begin + timedelta(minutes=minutes), "late": late}
 
@@ -224,6 +229,7 @@ def result(p: dict, t: dict) -> dict:
     longest = max(range(len(p["names"])), key=lambda d: sum(s.minutes for s in p["steps"] if s.dish == d))
     out = {
         "total_minutes": p["minutes"], "start": f"{t['start']:%H:%M}", "ready": f"{t['ready']:%H:%M}",
+        "say_when": f"Cooking starts at {t['start']:%H:%M}: say that time, never 'start now' unless it is the time now.",
         "timeline": [f"{_span(t['start'], s)} {lane(s, p['equipment'])}: {p['names'][s.dish]}, {s.task}"
                      for s in p["steps"]],
         "note": "The app shows this as a timeline card. Don't repeat every step: give the total, the finish time and "

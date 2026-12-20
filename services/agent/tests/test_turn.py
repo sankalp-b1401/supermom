@@ -216,7 +216,7 @@ def test_full_turn_streams_text_status_cards_and_final(gql, monkeypatch):
         pass
 
     m = M()
-    monkeypatch.setattr(turn.models, "build", lambda: m)
+    monkeypatch.setattr(turn.models, "build", lambda **_: m)
     events = list(turn.run(turn.TurnInput(Caller(ME, "aarav"), "c1", "Breakfast in 15 min?",
                                           [{"role": "USER", "content": "hi"},
                                            {"role": "ASSISTANT", "content": "Hello!"}])))
@@ -290,7 +290,7 @@ def _scripted(monkeypatch):
         pass
 
     m = M()
-    monkeypatch.setattr(turn.models, "build", lambda: m)
+    monkeypatch.setattr(turn.models, "build", lambda **_: m)
     return m
 
 
@@ -321,3 +321,28 @@ def test_clean_turn_is_checked_both_ways(gql, bedrock, monkeypatch):
     _scripted(monkeypatch)
     events = list(turn.run(turn.TurnInput(Caller(ME, "aarav"), "c1", "Breakfast in 15 min?", [])))
     assert events[-1]["cards"] and [c["source"] for c in fake.calls] == ["INPUT", "OUTPUT"]
+
+
+def test_a_stuck_model_call_is_asked_again_but_never_twice_on_screen():
+    class Gone(Exception):
+        code = 504
+
+    for e in (TimeoutError(), Gone()):
+        assert turn.retries().is_retryable(e)
+        assert not turn.retries(lambda: True).is_retryable(e)
+    assert not turn.retries().is_retryable(ValueError("bad request"))
+
+
+def test_a_sentence_is_not_said_twice_around_a_tool():
+    from services.agent.private import Screen
+
+    s = Screen(["check_menu"])
+    first = s.add("Would you like a quick Masoor Dal or Moong Dal instead, in 30 minutes? ") + s.rest()
+    again = s.add("Would you like a quick Masoor Dal or Moong Dal instead? Please check the card below to confirm. ") + s.rest()
+    assert "Masoor" in first and "Masoor" not in again and "card below" in again
+
+
+def test_a_card_that_is_not_there_is_not_mentioned():
+    said = "**Cutlets** and **Fruit Skewers** work well. I've prepared a card for you.\n\nShall I plan the cooking?"
+    assert turn.without_cards(said) == "**Cutlets** and **Fruit Skewers** work well. Shall I plan the cooking?" or \
+        turn.without_cards(said) == "**Cutlets** and **Fruit Skewers** work well. \n\nShall I plan the cooking?"

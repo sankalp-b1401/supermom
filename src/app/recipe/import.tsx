@@ -153,6 +153,7 @@ export default function ImportRecipeScreen() {
   const params = useLocalSearchParams<{
     mode?: string;
     shared?: string;
+    given?: string; // a recipe or a link given to Supermom in the Ask chat
     resume?: string; // "1": bring back the unfinished import for `mode`
   }>();
   const direct = isImportMode(params.mode) ? params.mode : null;
@@ -550,6 +551,10 @@ export default function ImportRecipeScreen() {
         if (url) sendLink(url);
         else if (images.length) sendPhotos(images.map((f) => ({ uri: f.path, mimeType: f.mimeType })));
         else if (shareIntent.text) void run('text', { kind: 'TEXT' as ImportKind, text: shareIntent.text });
+      } else if (params.given) {
+        const url = findLink(params.given);
+        if (url) sendLink(url);
+        else void run('text', { kind: 'TEXT' as ImportKind, text: params.given });
       } else if (direct && params.resume === '1') void resume(direct);
       else if (direct === 'LINK') offerClipboard();
       else if (direct === 'IMAGE') setSourceSheet(true);

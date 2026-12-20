@@ -144,7 +144,6 @@ export function Row({
   label,
   onLongPress,
   serif,
-  light,
 }: {
   icon?: LucideIcon;
   left?: ReactNode;
@@ -158,14 +157,12 @@ export function Row({
   onLongPress?: () => void;
   /** The title is a dish name. */
   serif?: boolean;
-  /** A quieter title, for a list of many. */
-  light?: boolean;
 }) {
   const inside = (
     <>
       {left ?? (icon && <Medal icon={icon} />)}
       <View style={{ flex: 1, gap: 3 }}>
-        <Text variant={serif ? 'dish' : 'bodyStrong'} style={!serif && { fontSize: light ? 15 : 16, fontWeight: light ? '500' : undefined }} numberOfLines={2}>
+        <Text variant={serif ? 'dish' : 'bodyStrong'} style={!serif && { fontSize: 16 }} numberOfLines={2}>
           {title}
         </Text>
         {!!note && (

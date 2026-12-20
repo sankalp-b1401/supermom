@@ -4,12 +4,17 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Dish, DishRow } from '@/components/recipes/Dish';
 import { Text } from '@/components/ui';
-import { asGap, asMeal, asRecipe, asSaved, asTimeline, type CardState, type ChatCard, type RecipeSuggestion } from '@/lib/agent';
+import { asAddRecipe, asGap, asKitchen, asLogged, asMeal, asNeeds, asRecipe, asSaved, asSplit, asTimeline, type CardState, type ChatCard, type RecipeSuggestion } from '@/lib/agent';
 import { formatMinutes } from '@/lib/recipes';
 import { colors, radii } from '@/theme/tokens';
 
+import { AddRecipeCard } from './AddRecipeCard';
 import { GapCard } from './GapCard';
+import { KitchenCard } from './KitchenCard';
+import { LoggedCard } from './LoggedCard';
 import { MealConfirmCard } from './MealConfirmCard';
+import { MealSplitCard } from './MealSplitCard';
+import { NeedsCard } from './NeedsCard';
 import { TimelineCard } from './TimelineCard';
 
 const openRecipe = (r: RecipeSuggestion) => router.push({ pathname: '/recipe/[id]', params: { id: r.recipeId } });
@@ -21,13 +26,27 @@ export function ChatCards({
   cards,
   locked,
   replaced,
+  conversationId,
+  newerKitchen,
   onState,
+  onDone,
+  onContinue,
+  onAddMeal,
 }: {
   cards: ChatCard[];
   locked: boolean;
-  /** "date mealType" of meals proposed again later in the chat. */
+  /** "date mealType" of meals proposed again later in the chat, and "date" for each of their days. */
   replaced: Set<string>;
+  conversationId: string | null;
+  /** Their kitchen was asked about again later in the chat. */
+  newerKitchen: boolean;
   onState: (actionId: string, state: CardState) => void;
+  /** A card was confirmed with what the cook chose on it. */
+  onDone: (cardId: string, data: unknown) => void;
+  /** Carries on after the kitchen is confirmed; only for the latest reply. */
+  onContinue?: () => void;
+  /** Gets them ready to say what else they ate; only for the latest reply. */
+  onAddMeal?: () => void;
 }) {
   const dishes = cards.flatMap((c) => asRecipe(c) ?? []);
   const pair = dishes.length === 2;
@@ -65,6 +84,58 @@ export function ChatCards({
       return void out.push(
         <GapCard key={i} gap={gap} onOpen={() => router.push({ pathname: '/goal/[id]', params: { id: gap.goalId } })} />,
       );
+    const needs = asNeeds(c);
+    if (needs && c.actionId) {
+      const id = c.actionId;
+      return void out.push(
+        <NeedsCard
+          key={id}
+          needs={needs}
+          cardId={id}
+          conversationId={conversationId}
+          state={c.state ?? 'PENDING'}
+          locked={locked}
+          onAnswered={(data) => onDone(id, data)}
+        />,
+      );
+    }
+    const kitchen = asKitchen(c);
+    if (kitchen && c.actionId) {
+      const id = c.actionId;
+      return void out.push(
+        <KitchenCard
+          key={id}
+          check={kitchen}
+          cardId={id}
+          conversationId={conversationId}
+          state={c.state ?? 'PENDING'}
+          locked={locked}
+          replaced={newerKitchen && c.state !== 'CONFIRMED'}
+          onConfirmed={(check) => onDone(id, check)}
+          onContinue={onContinue}
+        />,
+      );
+    }
+    const add = asAddRecipe(c);
+    if (add) return void out.push(<AddRecipeCard key={i} recipe={add} />);
+    const logged = asLogged(c);
+    if (logged) return void out.push(<LoggedCard key={i} logged={logged} onAdd={onAddMeal} />);
+    const split = asSplit(c);
+    if (split && c.actionId) {
+      const id = c.actionId;
+      return void out.push(
+        <MealSplitCard
+          key={id}
+          split={split}
+          actionId={id}
+          state={c.state ?? 'PENDING'}
+          locked={locked}
+          replaced={replaced.has(split.date) && (c.state ?? 'PENDING') === 'PENDING'}
+          onState={onState}
+          onSplit={(data) => onDone(id, data)}
+        />,
+      );
+    }
     const meal = asMeal(c);
     if (meal && c.actionId)
       out.push(

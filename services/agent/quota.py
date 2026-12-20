@@ -1,4 +1,4 @@
-"""Daily agent quota (plan §F5 "Safety, cost & quality"): 60 messages per user per day, counted in UsageCounter.
+"""Daily agent quota (plan §F5 "Safety, cost & quality"): 600 messages per user per day, counted in UsageCounter.
 
 One atomic DynamoDB update per message: it creates the day's counter if needed and adds 1, but only while the
 count is under the limit, so two quick messages can't both slip past it. Days are India days (Asia/Kolkata).
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 import boto3
 from botocore.exceptions import ClientError
 
-DAILY_MESSAGES = 60
+DAILY_MESSAGES = 600
 MAX_CHARS = 2000
 MAX_TOOL_CALLS = 8  # per turn; enforced by the agent loop (P3-2)
 IST = timezone(timedelta(hours=5, minutes=30))

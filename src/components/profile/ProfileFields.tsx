@@ -264,28 +264,34 @@ const APPLIANCES = [
   { key: 'mixer', label: 'Mixer grinder' },
 ] as const;
 
-export function KitchenFields({ draft, set }: FieldProps) {
+type KitchenKey = 'cooktop' | 'burners' | (typeof APPLIANCES)[number]['key'];
+
+/** `only`: just these answers, for the kitchen card in the chat. */
+export function KitchenFields({ draft, set, only }: FieldProps & { only?: KitchenKey[] }) {
+  const has = (k: KitchenKey) => !only || only.includes(k);
+  const appliances = APPLIANCES.filter((a) => has(a.key));
   return (
     <>
-      <Choice label="Cooktop">
+      {has('cooktop') && <Choice label="Cooktop">
         {COOKTOPS.map((c) => (
           <Chip
             key={c.value}
+            small={!!only}
             label={c.label}
             selected={draft.cooktop === c.value}
             onPress={() => set({ cooktop: draft.cooktop === c.value ? null : c.value })}
           />
         ))}
-      </Choice>
-      {draft.cooktop !== 'none' && (
+      </Choice>}
+      {has('burners') && draft.cooktop !== 'none' && (
         <Count title="Burners" label="burners" value={draft.burners} min={1} max={6} onChange={(n) => set({ burners: n })} />
       )}
-      <Choice label="Appliances">
-        {APPLIANCES.map((a) => (
-          <Chip key={a.key} multi label={a.label} selected={draft[a.key]} onPress={() => set({ [a.key]: !draft[a.key] })} />
+      {appliances.length > 0 && <Choice label="Appliances">
+        {appliances.map((a) => (
+          <Chip key={a.key} multi small={!!only} label={a.label} selected={draft[a.key]} onPress={() => set({ [a.key]: !draft[a.key] })} />
         ))}
-      </Choice>
-      <Count
+      </Choice>}
+      {!only && <Count
         title="People you cook for"
         note="Including you"
         label="people"
@@ -293,7 +299,7 @@ export function KitchenFields({ draft, set }: FieldProps) {
         min={1}
         max={12}
         onChange={(n) => set({ householdSize: n })}
-      />
+      />}
     </>
   );
 }

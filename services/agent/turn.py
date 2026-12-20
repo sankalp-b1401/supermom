@@ -26,13 +26,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from services.agent import model as models
-from services.agent import guard, prompt, quota, voice
+from services.agent import guard, kitchen, private, prompt, quota, voice
 from services.agent.auth import Caller
 from services.agent.book import Book, card_for
 from services.agent.day import Day, local_now
 
 log = logging.getLogger("agent")
 MAX_CARDS = 3
+PROMISED = re.compile(r"\bkitchen card\b|\bcheck your kitchen\b", re.I)
 BLOCKED_INPUT = "Let's keep our chat about food 🍳 Ask me what to cook, or how to plan a meal."
 BLOCKED_OUTPUT = "Oops, I'd rather not answer that one. Let's get back to cooking: what are you in the mood for?"
 
@@ -119,6 +120,37 @@ def warm_up() -> None:
         import strands.models.bedrock  # noqa: F401
 
 
+CALL_TIMEOUT_S = 25  # one model call, normally 1 to 6 s. Gemini now and then never answers; asking again works.
+
+
+def no_answer(e: Exception) -> bool:
+    """The model was busy or didn't answer in time: worth asking again."""
+    name = type(e).__name__
+    return name == "ModelThrottledException" or "Timeout" in name or getattr(e, "code", None) in (500, 502, 503, 504)
+
+
+def retries(talking=lambda: False):
+    """Two quick retries, each with its reason in the log: the library's own wait silently for longer than a turn may take.
+    None once part of the answer is on screen (`talking`), or it would appear twice."""
+    from strands import ModelRetryStrategy
+
+    class Retry(ModelRetryStrategy):
+        def is_retryable(self, exception: Exception) -> bool:
+            again = no_answer(exception) and not talking()
+            log.warning("model call failed (%s): %s: %s", "asking again" if again else "giving up", type(exception).__name__,
+                        str(exception)[:500])
+            return again
+
+    return Retry(max_attempts=3, initial_delay=1, max_delay=4)
+
+
+def without_cards(text: str) -> str:
+    """The reply without the sentences about a card, for when none is shown."""
+    parts = re.split(r"(?<=[.!?])(\s+)|(\n+)", text)
+    kept = "".join(p for p in parts if p and not re.search(r"\bcards?\b", p, re.I))
+    return re.sub(r"\n{3,}", "\n\n", kept).strip()
+
+
 def run(turn: TurnInput) -> Iterator[dict]:
     from strands import Agent
 
@@ -141,18 +173,25 @@ def run(turn: TurnInput) -> Iterator[dict]:
                "trace": [{"guardrail": "input", "reasons": verdict.reasons}]}
         return
     system = prompt.system_prompt(profile, summary, day.now, eaten + prompt.cards_so_far(turn.history))
-    kit = tools.Kit(book, day, profile, turn.conversation_id)
+    confirmed, shown = kitchen.in_chat(turn.history)
+    kit = tools.Kit(book, day, profile, turn.conversation_id, kitchen_confirmed=confirmed, kitchen_shown=shown,
+                    needs=kitchen.needs_in_chat(turn.history),
+                    said=[m.get("content") or (m.get("voice") or {}).get("transcript") or "" for m in turn.history
+                          if m.get("role") == "USER"] + [turn.text])
+    screen = private.Screen(list(tools.SPECS))
     limit = ToolLimit(quota.MAX_TOOL_CALLS)
     agent = Agent(
-        model=models.build(),
+        model=models.build(timeout_s=CALL_TIMEOUT_S),
         system_prompt=system,
         tools=tools.build(kit),
         messages=history_messages(turn.history),
         callback_handler=None,
         hooks=[limit],
+        retry_strategy=retries(lambda: talking),
     )
 
     said: list[str] = []
+    talking = False  # this model call has begun its answer
     trace: list[dict] = []
     tool_ids: set[str] = set()
     result = None
@@ -167,14 +206,20 @@ def run(turn: TurnInput) -> Iterator[dict]:
             if not isinstance(ev, dict):
                 continue
             if "data" in ev and isinstance(ev["data"], str) and ev["data"]:
-                said.append(ev["data"])
-                yield {"type": "text", "delta": ev["data"]}
+                talking = True
+                if text := screen.add(ev["data"]):
+                    said.append(text)
+                    yield {"type": "text", "delta": text}
             elif "current_tool_use" in ev:
                 use = ev["current_tool_use"] or {}
+                talking = False
                 tid, name = use.get("toolUseId"), use.get("name")
                 if tid and name and tid not in tool_ids:
                     tool_ids.add(tid)
                     trace.append({"tool": name})
+                    if text := screen.rest():
+                        said.append(text)
+                        yield {"type": "text", "delta": text}
                     if said and not "".join(said).endswith("\n"):
                         said.append("\n\n")  # text before a tool call, then more text after it
                         yield {"type": "text", "delta": "\n\n"}
@@ -188,7 +233,12 @@ def run(turn: TurnInput) -> Iterator[dict]:
             pass
         loop.close()
 
-    content = "".join(said).strip() or (str(result).strip() if result is not None else "")
+    if text := screen.rest():
+        said.append(text)
+        yield {"type": "text", "delta": text}
+    if screen.hidden:
+        trace.append({"hidden_sentences": screen.hidden})
+    content = re.sub(r"\n{3,}", "\n\n", "".join(said)).strip()
     if not content:
         content = "Sorry, I lost my train of thought there. Could you ask that again?"
         yield {"type": "text", "delta": content}
@@ -200,7 +250,14 @@ def run(turn: TurnInput) -> Iterator[dict]:
         yield {"type": "replace", "text": content}
         yield {"type": "final", "content": content, "cards": [], "usage": _usage(result), "trace": trace}
         return
-    cards = kit.cards + gaps_for_reply(content, day) + cards_for_reply(content, book)
+    if PROMISED.search(content) and not any(c["type"] == "KITCHEN_CHECK" for c in kit.cards):
+        kit.put(kitchen.card(profile))  # the reply points at it, so it is there
+    meal = any(c["type"] in ("MEAL_LOG_CONFIRM", "MEAL_SPLIT") for c in kit.cards)  # it already shows those dishes
+    cards = kit.cards + gaps_for_reply(content, day) + ([] if meal else cards_for_reply(content, book))
+    if not cards and re.search(r"\bcards?\b", content, re.I) and (kept := without_cards(content)):
+        trace.append({"no_card": True})  # it promised one that isn't there
+        content = kept
+        yield {"type": "replace", "text": content}
     for c in cards:
         yield {"type": "card", "card": c}
     yield {

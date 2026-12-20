@@ -49,6 +49,22 @@ export type MealConfirm = {
   items: (MealItem & { calories?: number | null })[];
   totals: { calories: number; proteinG: number; carbsG: number; fatG: number };
 };
+export type KitchenAnswers = {
+  cooktop?: string | null;
+  burners?: number;
+  pressureCooker?: boolean;
+  microwave?: boolean;
+  oven?: boolean;
+  airFryer?: boolean;
+  mixer?: boolean;
+};
+/** Food that looks like several meals. `meals`, once logged, is how much of each item went where. */
+export type MealSplit = MealConfirm & { meals?: Partial<Record<MealType, number[]>> };
+export type MealsLogged = { date: string; meals: { mealType: MealType; foods: string[]; calories: number }[] };
+/** What must be ready before cooking starts. `have`, once answered, is yes or no for each. */
+export type Needs = { items: { need: string; time?: string }[]; have?: boolean[] };
+/** The kitchen answers a plan depends on. `kitchen` is what they were when asked, then what the cook confirmed. */
+export type KitchenCheck = { ask: (keyof KitchenAnswers)[]; kitchen: KitchenAnswers };
 export type RecipeSaved = RecipeSuggestion & { ingredients: number; steps: number };
 
 export type CardState = 'PENDING' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
@@ -74,11 +90,12 @@ export class AgentError extends Error {
   }
 }
 
-/** The three ways in on the Ask tab: each opens a new chat that asks this. */
+/** The ways in on the Ask tab, one for each big thing Supermom does: each opens a new chat that asks exactly this. */
 export const STARTERS = {
-  quick: 'I have 30 minutes. What can I cook for dinner?',
-  menu: 'Help me plan a dinner menu.',
-  log: 'I want to log a meal.',
+  quick: 'What can I cook in 30 minutes?',
+  menu: 'Plan dinner for my guests tonight',
+  goal: 'What can I eat to get more protein?',
+  log: 'Help me log what I ate today',
 };
 
 export const agentAvailable = () => Boolean(agentUrl);
@@ -262,22 +279,49 @@ export const asRecipe = (c: ChatCard) => read<RecipeSuggestion>(c, 'RECIPE_SUGGE
 export const asTimeline = (c: ChatCard) => read<Timeline>(c, 'COOKING_TIMELINE', 'items');
 export const asGap = (c: ChatCard) => read<NutritionGap>(c, 'NUTRITION_GAP', 'target');
 export const asMeal = (c: ChatCard) => read<MealConfirm>(c, 'MEAL_LOG_CONFIRM', 'items');
+export const asSplit = (c: ChatCard) => read<MealSplit>(c, 'MEAL_SPLIT', 'items');
+export const asLogged = (c: ChatCard) => read<MealsLogged>(c, 'MEALS_LOGGED', 'meals');
+export const asNeeds = (c: ChatCard) => read<Needs>(c, 'PREREQUISITES', 'items');
+export const asKitchen = (c: ChatCard) => read<KitchenCheck>(c, 'KITCHEN_CHECK', 'ask');
+/** The cook's own recipe, or nothing yet, for the add-recipe screen to take over. */
+export type AddRecipe = { ready: boolean; text?: string; link?: string };
+export const asAddRecipe = (c: ChatCard) => read<AddRecipe>(c, 'ADD_RECIPE', 'ready');
 export const asSaved = (c: ChatCard) => read<RecipeSaved>(c, 'RECIPE_SAVED', 'recipeId');
 
 /** The cook's answer to a card that waits for them. Only Confirm writes anything. */
 export async function answerCard(actionId: string, answer: 'confirm' | 'cancel'): Promise<CardState> {
+  return (await post<{ state: CardState }>(`/actions/${encodeURIComponent(actionId)}/${answer}`)).state;
+}
+
+/** Logs the food on a MEAL_SPLIT card as the cook shared it out → what went into each meal. */
+export async function splitMeals(actionId: string, meals: NonNullable<MealSplit['meals']>): Promise<NonNullable<MealSplit['meals']>> {
+  return (await post<{ state: CardState; meals: NonNullable<MealSplit['meals']> }>(`/actions/${encodeURIComponent(actionId)}/confirm`, { meals })).meals;
+}
+
+/** Saves which prerequisites the cook has and locks the card. */
+export async function answerNeeds(cardId: string, conversationId: string, have: boolean[]): Promise<void> {
+  await post(`/needs/${encodeURIComponent(cardId)}`, { conversationId, have });
+}
+
+/** Saves what the cook set on a kitchen card to their profile and locks the card → their whole kitchen. */
+export async function confirmKitchen(cardId: string, conversationId: string, kitchen: KitchenAnswers): Promise<KitchenAnswers> {
+  return (await post<{ state: CardState; kitchen: KitchenAnswers }>(`/kitchen/${encodeURIComponent(cardId)}`, { conversationId, kitchen })).kitchen;
+}
+
+async function post<T extends { state: CardState }>(path: string, data?: unknown): Promise<T> {
   const token = (await fetchAuthSession()).tokens?.accessToken?.toString();
-  if (!token) throw new AgentError('Sign in to log meals.', 401);
+  if (!token) throw new AgentError('Sign in to continue.', 401);
   let res;
   try {
-    res = await fetch(`${agentUrl}/actions/${encodeURIComponent(actionId)}/${answer}`, {
+    res = await fetch(`${agentUrl}${path}`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, ...(data ? { 'Content-Type': 'application/json' } : {}) },
+      ...(data ? { body: JSON.stringify(data) } : {}),
     });
   } catch {
     throw new AgentError("Couldn't reach Supermom. Check your connection and try again.", 0);
   }
-  const body = (await res.json().catch(() => ({}))) as { state?: CardState; error?: string };
+  const body = (await res.json().catch(() => ({}))) as Partial<T> & { error?: string };
   if (!res.ok || !body.state) throw new AgentError(body.error ?? "That didn't go through. Please try again.", res.status);
-  return body.state;
+  return body as unknown as T;
 }

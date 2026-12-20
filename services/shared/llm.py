@@ -175,7 +175,7 @@ def _gemini_post(model: str, method: str, body: dict, timeout: int = 90) -> dict
                 continue
             raise LlmError(f"Gemini {e.code}: {detail}") from None
         except (TimeoutError, urllib.error.URLError) as e:  # slow answer or network blip: one more try
-            if attempt < 1:
+            if attempt < (2 if timeout <= 20 else 1):
                 continue
             raise LlmError(f"Gemini did not answer in time ({e}).") from None
     raise LlmError("Gemini did not answer.")
@@ -222,7 +222,8 @@ class GeminiLlm:
             else:  # inline: fine for photos and voice notes (request limit ~20 MB)
                 parts.append({"inlineData": {"mimeType": m["mime"], "data": base64.b64encode(m["data"]).decode()}})
         parts.append({"text": prompt})
-        timeout = 240 if any(m["kind"] == "youtube" for m in media or []) else 90  # a video takes longer to read
+        # A video takes longer to read. A short answer to text takes 1 to 6 s: now and then none comes, and asking again works.
+        timeout = 240 if any(m["kind"] == "youtube" for m in media or []) else 90 if media or max_tokens > 4000 else 20
         res = _gemini_post(self.model_id, "generateContent", {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": parts}],
