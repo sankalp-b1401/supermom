@@ -550,23 +550,16 @@ export const DIET_LABEL: Record<string, string> = {
   NUT_FREE: 'Nut-free',
 };
 
-/**
- * TEMPORARY until the nutrition engine (P2-2) fills `nutrition`: a stable stand-in per recipe so cards, the
- * calorie filter and the calorie sort have numbers to work with. Remove once every recipe gets real values.
- */
-function mockCalories(title: string) {
-  let h = 0;
-  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) | 0;
-  return 180 + (Math.abs(h) % 34) * 10; // 180–510 kcal
-}
+/** "1 hr · 410 kcal", under a dish's name; only what is known. */
+export const dishFacts = (r: Recipe) => [formatMinutes(totalTime(r)), kcalText(r)].filter(Boolean).join(' · ');
 
-/** "1 hr · 410 kcal", under a dish's name. */
-export const dishFacts = (r: Recipe) =>
-  [formatMinutes(totalTime(r)), `${Math.round(caloriesPerServing(r))} kcal`].filter(Boolean).join(' · ');
+/** Calories in one serving; null when they haven't been worked out. */
+export const caloriesPerServing = (r: Pick<Recipe, 'nutrition'>) => r.nutrition?.perServing?.calories ?? null;
 
-/** Calories in one serving (stand-in figure until nutrition is computed). */
-export function caloriesPerServing(r: Pick<Recipe, 'title' | 'nutrition'>) {
-  return r.nutrition?.perServing?.calories ?? mockCalories(r.title);
+/** "410 kcal", or null. */
+export function kcalText(r: Pick<Recipe, 'nutrition'>) {
+  const kcal = caloriesPerServing(r);
+  return kcal == null ? null : `${Math.round(kcal)} kcal`;
 }
 
 export type SortKey = 'recent' | 'quickest' | 'calories' | 'cooked' | 'name';
@@ -679,11 +672,12 @@ export function matches(r: Recipe, f: BookFilter, date = '', region: string | nu
 /** The list in the chosen order. "Recently added" keeps the book's own order (favourites, then newest first). */
 export function sortRecipes(list: Recipe[], sort: SortKey) {
   const byTime = (r: Recipe) => totalTime(r) ?? Infinity;
+  const byKcal = (r: Recipe) => caloriesPerServing(r) ?? Number.MAX_VALUE; // unknown last
   switch (sort) {
     case 'quickest':
       return [...list].sort((a, b) => byTime(a) - byTime(b));
     case 'calories':
-      return [...list].sort((a, b) => caloriesPerServing(a) - caloriesPerServing(b));
+      return [...list].sort((a, b) => byKcal(a) - byKcal(b));
     case 'cooked':
       return [...list].sort((a, b) => (b.timesCooked ?? 0) - (a.timesCooked ?? 0));
     case 'name':

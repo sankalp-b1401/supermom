@@ -4,17 +4,20 @@ Per line:
 1. Rules first (parse.py): amount, unit and name. If the name matches the food table and the amount converts
    to grams, the line is done without any AI call ("1 cup water", "2 tbsp ghee").
 2. Lines the rules can't settle ("2-3 hari mirch", "1 katori dal", "oil for tempering") go to the AI
-   normaliser in ONE call per recipe. It returns a plain food name, amount, unit, grams, and a per-100 g estimate
-   that is used only if the food still can't be found in the table.
+   normaliser in ONE call per recipe. It returns a plain food name, amount, unit and grams: it reads, it never
+   supplies a nutrition value. Its grams are used only when our own measures can't convert the amount.
 3. Grams × per-100 g values, summed, divided by servings.
+
+Every nutrition value comes from the food table. A food the table doesn't have adds nothing and is listed in `unmatched`;
+a nutrient no ingredient has a value for stays blank.
 
 Kitchen rules (plan F4): salt counts 0 kcal (its sodium still counts, at ~1 g per serving when "to taste");
 oil "for frying" counts 15 % of the oil as absorbed, or 1 tbsp per serving when no amount is given, flagged as
 estimated. Values are for raw ingredients. Optional ingredients are left out.
 
 Confidence = share of the recipe's weight (ignoring zero-calorie water and salt) backed by reference data,
-discounted for estimated weights and fuzzy matches. Method: REFERENCE (every food from the table), ESTIMATED
-(none), MIXED (some).
+discounted for estimated weights and fuzzy matches. Method: REFERENCE (every food from the table), MIXED (some), none
+when no food was found.
 """
 
 from __future__ import annotations
@@ -51,14 +54,15 @@ class LineResult:
     unit: str | None = None
     grams: float | None = None
     gramsEstimated: bool = True
-    matchType: str | None = None  # EXACT | ALIAS | FUZZY | SEMANTIC | ESTIMATED | NONE
+    matchType: str | None = None  # EXACT | ALIAS | FUZZY | SEMANTIC
     matchScore: float | None = None
     usedAi: bool = False
     skipped: str | None = None  # optional | header | not a food
     notes: list[str] = field(default_factory=list)
-    per100g: dict | None = None  # the values used (table row or AI estimate)
+    per100g: dict | None = None  # the table's values
     dietFlags: list[str] | None = None
     allergens: list[str] | None = None
+    missing: list[str] = field(default_factory=list)  # foods in this line the table has no values for
 
 
 SYSTEM = """You read ingredient lines from home recipes, many of them Indian, written in English, Hinglish or \
@@ -73,8 +77,6 @@ give the amount a typical home cook would use for the recipe's servings and set 
 entry per food, all with the same index, each with its own amount.
 - Keep the form the cook wrote: kasuri methi is dried fenugreek leaves, sukhi lal mirch is dried red chilli, \
 dhania powder is coriander powder.
-- per100g: typical nutrition per 100 g of the raw food (calories kcal, proteinG, carbsG, fatG, fiberG, sugarG, \
-sodiumMg).
 - dietFlags: which apply to the food itself: VEGETARIAN, VEGAN, EGG (is egg), GLUTEN_FREE, DAIRY_FREE, \
 JAIN (no root vegetables, onion, garlic, meat, egg or honey), NUT_FREE.
 Answer by calling the tool once with every line."""
@@ -94,19 +96,19 @@ SCHEMA = {
                     "unit": {"type": ["string", "null"], "enum": [*AI_UNITS, None]},
                     "amountGuessed": {"type": "boolean"},
                     "grams": {"type": ["number", "null"]},
-                    "per100g": {
-                        "type": "object",
-                        "properties": {k: {"type": ["number", "null"]} for k in MACROS},
-                        "required": ["calories", "proteinG", "carbsG", "fatG"],
-                    },
                     "dietFlags": {"type": "array", "items": {"type": "string", "enum": DIET_FLAGS}},
                 },
-                "required": ["index", "isFood", "food", "quantity", "unit", "grams", "per100g"],
+                "required": ["index", "isFood", "food", "quantity", "unit", "grams"],
             },
         }
     },
     "required": ["lines"],
 }
+
+
+def known(r: LineResult) -> bool:
+    """Whether the table has nutrition for this line's food; it knows a few only by name."""
+    return (r.per100g or {}).get("calories") is not None
 
 
 class NutritionEngine:
@@ -200,8 +202,10 @@ class NutritionEngine:
 
     def _combine(self, r: LineResult, parts: list[LineResult]) -> None:
         """One line, several foods ("kaju badam"): the line's nutrients are the sum of its parts."""
-        parts = [p for p in parts if p.grams and p.per100g and not p.skipped]
+        parts = [p for p in parts if not p.skipped]
         r.usedAi = True
+        r.missing = [p.canonicalName or p.name or r.raw for p in parts if not p.grams or not known(p)]
+        parts = [p for p in parts if p.grams and known(p)]
         if not parts:
             return
         grams = sum(p.grams for p in parts)
@@ -231,11 +235,10 @@ class NutritionEngine:
         if hit:
             self._use_food(r, hit)
             grams, est = grams_for(hit.food, qty, unit)
-            if (grams is None or est) and a.get("grams"):  # no measure of our own: trust the AI's weight
+            if grams is None and a.get("grams"):  # our measures can't convert it: take the AI's weight
                 grams, est = float(a["grams"]), True
         else:
-            r.canonicalName, r.matchType, r.matchScore = food_name or r.name, "ESTIMATED", None
-            r.per100g = {k: a.get("per100g", {}).get(k) for k in MACROS}
+            r.canonicalName, r.matchType, r.matchScore = food_name or r.name, None, None
             r.dietFlags = [f for f in a.get("dietFlags") or [] if f in DIET_FLAGS]
             r.allergens = []
             grams, est = (float(a["grams"]), True) if a.get("grams") else (None, True)
@@ -252,13 +255,16 @@ class NutritionEngine:
         total: dict[str, float | None] = {k: None for k in ALL}
         weight_all = weight_ok = 0.0
         unmatched: list[str] = []
-        sources = set()
+        counted = False
         for r in results:
             if r.skipped:
                 continue
-            if r.grams is None or r.per100g is None:
-                unmatched.append(r.name or r.raw)
-                weight_all += 50  # an unknown amount of an unknown food still makes us less sure
+            unmatched.extend(r.missing)
+            weight_all += 50 * len(r.missing)
+            if r.grams is None or not known(r):
+                if not r.missing:
+                    unmatched.append(r.canonicalName or r.name or r.raw)
+                    weight_all += r.grams or 50  # an unknown amount of an unknown food still makes us less sure
                 continue
             for k in ALL:
                 v = r.per100g.get(k)
@@ -272,16 +278,9 @@ class NutritionEngine:
                 trust *= 0.6
             weight_all += r.grams
             weight_ok += r.grams * trust
-            sources.add("REF" if r.matchType in MATCH_TRUST else "EST")
-            if r.matchType == "ESTIMATED":
-                unmatched.append(r.canonicalName or r.name or r.raw)
+            counted = True
         confidence = round(weight_ok / weight_all, 2) if weight_all else 0.0
-        if sources == {"REF"} and not unmatched:
-            method = "REFERENCE"
-        elif "REF" not in sources:
-            method = "ESTIMATED"
-        else:
-            method = "MIXED"
+        method = None if not counted else "MIXED" if unmatched else "REFERENCE"
 
         def facts(scale: float) -> dict:
             out: dict = {}

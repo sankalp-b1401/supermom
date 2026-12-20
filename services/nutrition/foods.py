@@ -4,7 +4,7 @@
 2. Fuzzy: close spelling ("kasoori methi" → kasuri methi), score ≥ 0.85.
 3. Semantic: nearest food by meaning (Titan embeddings), cosine ≥ 0.80. Only when vectors are loaded.
 
-The table ships with the Lambda as data/seed/foods.json (about 1,200 foods, a few hundred KB), so lookups need
+The table ships with the Lambda as data/seed/foods.json (about 1,400 foods, under 1 MB), so lookups need
 no database round trip; the same rows are seeded to DynamoDB for the app and the agent.
 """
 
@@ -62,8 +62,14 @@ class FoodIndex:
             self.names.setdefault(f["canonicalName"], (f, "EXACT"))
             for a in f.get("aliases") or []:
                 self.names.setdefault(a, (f, "ALIAS"))
+        # Regional names from IFCT match only as written: their spellings are too varied to guess around.
+        curated = list(self.names)
+        for f in foods:
+            for a in f.get("localNames") or []:
+                self.names.setdefault(a, (f, "ALIAS"))
         # Ingredients first: a recipe line "rajma" is the bean, not the INDB dish "rajma curry".
-        self._fuzzy_pool = [n for n, (f, _) in self.names.items() if f.get("category") != "dish"]
+        self._all_names = curated
+        self._fuzzy_pool = [n for n in curated if self.names[n][0].get("category") != "dish"]
         self.vectors = vectors or {}
         self.embed = embed
 
@@ -95,7 +101,7 @@ class FoodIndex:
         return None
 
     def fuzzy(self, name: str, include_dishes: bool = False) -> FoodMatch | None:
-        pool = list(self.names) if include_dishes else self._fuzzy_pool
+        pool = self._all_names if include_dishes else self._fuzzy_pool
         best: FoodMatch | None = None
         for key in name_keys(name):
             # Short words differ by one letter between foods (doodh milk / doodhi gourd): demand more.

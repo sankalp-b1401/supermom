@@ -101,11 +101,13 @@ function Editor({ draft, onClose, onSaved }: { draft: MealDraft } & Handlers) {
       <View style={{ alignItems: 'center', gap: 2 }}>
         {only ? <Dish title={only.name} imageKey={recipe?.imageKey} size={116} /> : <Art name="bowls" size={112} />}
         <View style={styles.energy}>
-          <Text variant="display">{Math.round(total.calories ?? 0).toLocaleString('en-IN')}</Text>
+          <Text variant="display">{total.calories == null ? '–' : Math.round(total.calories).toLocaleString('en-IN')}</Text>
           <Text color="muted">kcal</Text>
         </View>
         <Text variant="small" color="muted" align="center">
-          {Math.round(total.proteinG ?? 0)} g protein · {Math.round(total.carbsG ?? 0)} g carbs · {Math.round(total.fatG ?? 0)} g fat
+          {total.calories == null
+            ? 'No nutrition data for this'
+            : `${Math.round(total.proteinG ?? 0)} g protein · ${Math.round(total.carbsG ?? 0)} g carbs · ${Math.round(total.fatG ?? 0)} g fat`}
         </Text>
       </View>
       <Chips>
@@ -122,7 +124,7 @@ function Editor({ draft, onClose, onSaved }: { draft: MealDraft } & Handlers) {
         {rows.map((r, i) => {
           const step = amountStep(items[i]);
           const kcal = nutrientsOf(items[i].nutrition).calories;
-          const facts = [kcal == null ? 'No nutrition yet' : `${Math.round(kcal)} kcal`, r.item.grams && `${Math.round(items[i].grams!)} g`]
+          const facts = [kcal == null ? 'No nutrition data' : `${Math.round(kcal)} kcal`, r.item.grams && `${Math.round(items[i].grams!)} g`]
             .filter(Boolean)
             .join(' · ');
           return (

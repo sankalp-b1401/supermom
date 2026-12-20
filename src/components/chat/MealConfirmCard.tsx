@@ -59,12 +59,14 @@ export function MealConfirmCard({
               {i.name}
               <Text color="muted"> · {amountLabel(i)}</Text>
             </Text>
-            {i.calories != null && <Text>{num(i.calories)} kcal</Text>}
+            <Text color={i.calories == null ? 'muted' : undefined}>{i.calories == null ? 'No data' : `${num(i.calories)} kcal`}</Text>
           </View>
         ))}
         <Dashes />
         <Text variant="label">
-          {num(t.calories)} kcal · {num(t.proteinG)} g protein · {num(t.carbsG)} g carbs · {num(t.fatG)} g fat
+          {meal.items.every((i) => i.calories == null)
+            ? 'No nutrition data'
+            : `${num(t.calories)} kcal · ${num(t.proteinG)} g protein · ${num(t.carbsG)} g carbs · ${num(t.fatG)} g fat`}
         </Text>
       </View>
       {error && (

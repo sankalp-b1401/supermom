@@ -6,8 +6,9 @@ while the recipe engine reads them as raw ingredients.
 1. Every part of the text that names a ready-to-eat food from the table with a known weight ("2 rotis", "1 banana")
    is settled by rules. If all parts are, no AI call is made.
    What is around the food ("I had … for dinner yesterday") is read by rules too: which meal, which day.
-2. Otherwise the AI reads the whole text once: each item, its amount, cooked weight and nutrition per 100 g.
-   Foods the table knows as eaten still use the table's values.
+2. Otherwise the AI reads the whole text once: each item, its amount, its cooked weight, and which food of the table it
+   is. It is given the table's names to pick from and never supplies a nutrition value: the values are the table's, and
+   an item the table doesn't have is logged with its nutrition blank.
 """
 
 from __future__ import annotations
@@ -30,9 +31,12 @@ MAX_GRAMS = 3000  # of one item in one meal; more is a misreading
 MEALS = ["BREAKFAST", "LUNCH", "DINNER", "SNACK"]
 
 # Kinds of food that are eaten as the table lists them. Grains, legumes, flour, meat and fish are listed raw, and the
-# table's cooked dishes are lab recipes with odd portions (one samosa at 800 kcal), so those go to the AI.
+# table's cooked dishes have odd portions (one samosa at 800 kcal), so for those the AI reads the weight.
 READY = {"fruit", "dairy", "nut", "egg"}
 READY_IDS = {"roti", "paratha", "bread", "green chutney", "tamarind chutney"}
+# What else the AI may pick: cooked dishes, and foods that are eaten as listed or come ready cooked.
+PICKABLE = READY | {"dish", "veg", "leafy", "herb", "liquid", "sauce", "sweet", "fat", "misc"}
+COOKED = READY_IDS | {"cooked rice", "brown bread", "puffed rice", "boiled chickpeas", "boiled rajma", "sprouted moong", "tofu"}
 SPLIT = re.compile(r"\s*(?:,|;|\n|\+|&|\band\b|\baur\b|\bwith\b)\s*", re.I)
 
 # "I had 2 rotis in dinner yesterday": the opening, the meal and the day, so the rest is only food.
@@ -63,14 +67,15 @@ def refuse(problem: str | None = None) -> ValueError:
     return ValueError(PROBLEMS.get(problem or "") or random.choice(NOT_FOOD))
 
 
-SYSTEM = """You read what someone ate, typed or said quickly, often Indian home food in English or Hinglish, and estimate its \
-nutrition. Return one entry per food, in the order written.
+SYSTEM = """You read what someone ate, typed or said quickly, often Indian home food in English or Hinglish, and work out \
+which foods and how much. Return one entry per food, in the order written.
 - name: short and natural, as the eater would say it ("Dal", "Aloo paratha", "Cooked rice").
 - quantity and unit: the amount they gave. If they gave none, use one typical home serving and set guessed true. \
 Units: PIECE for countable things, KATORI (small bowl, about 150 ml), BOWL, PLATE, GLASS, CUP, TBSP, TSP, SLICE, G, ML.
 - grams: total weight as eaten (cooked, with its gravy) of that whole amount, not of one piece.
-- per100g: nutrition per 100 g as eaten (cooked), for a normal home recipe including its oil or ghee.
-- food: the plain English name of the food, for looking it up ("banana", "curd", "roti").
+- food: the same food's name in the food table below, copied exactly. Pick a cooked dish for anything cooked; pick a \
+raw vegetable only if it was eaten raw. The nearest everyday version is fine (plain "dal" is a plain cooked dal), but a \
+different dish is not: if nothing in the table is really this food, use null. Never estimate nutrition yourself.
 - If a dish is made of parts people log separately ("thali", "dal chawal"), split it into those parts.
 - Leave out water and anything that is not food or drink.
 - meal: only if they say which meal it was ("for lunch", "in dinner", "nashta", "raat ko"), else null.
@@ -96,19 +101,13 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "name": {"type": "string"},
-                    "food": {"type": "string"},
+                    "food": {"type": ["string", "null"]},
                     "quantity": {"type": "number"},
                     "unit": {"type": "string", "enum": UNITS},
                     "guessed": {"type": "boolean"},
                     "grams": {"type": "number"},
-                    "per100g": {
-                        "type": "object",
-                        "properties": {k: {"type": ["number", "null"]} for k in ALL},
-                        "required": ["calories", "proteinG", "carbsG", "fatG", "fiberG", "vitC_mg", "iron_mg",
-                                     "calcium_mg"],
-                    },
                 },
-                "required": ["name", "food", "quantity", "unit", "grams", "per100g"],
+                "required": ["name", "food", "quantity", "unit", "grams"],
             },
         },
     },
@@ -144,7 +143,7 @@ def _ready(index: FoodIndex, name: str) -> dict | None:
 
 def _item(name: str, quantity: float, unit: str, grams: float, per100g: dict) -> dict:
     return {"kind": "FOOD", "name": name[:1].upper() + name[1:], "quantity": round(quantity, 2), "unit": unit,
-            "grams": round(grams, 1), "nutrition": facts(per100g, grams)}
+            "grams": round(grams, 1), "nutrition": facts(per100g, grams) if per100g else None}
 
 
 def _by_rules(part: str, index: FoodIndex) -> dict | None:
@@ -160,15 +159,21 @@ def _by_rules(part: str, index: FoodIndex) -> dict | None:
     return _item(p.name, p.quantity, p.unit, grams, f["per100g"])
 
 
-def _sane(a: dict) -> bool:
-    """Drops answers no food can have, so one bad number never lands in somebody's day."""
-    per, grams = a.get("per100g") or {}, a.get("grams")
-    kcal = per.get("calories")
-    if not isinstance(grams, (int, float)) or not 0 < grams <= MAX_GRAMS:
-        return False
-    if not isinstance(kcal, (int, float)) or not 0 <= kcal <= 900:
-        return False
-    return sum(per.get(k) or 0 for k in ("proteinG", "carbsG", "fatG")) <= 105
+def _pickable(f: dict) -> bool:
+    return f["per100g"].get("calories") is not None and (f["category"] in PICKABLE or f["canonicalName"] in COOKED)
+
+
+def _system(index: FoodIndex) -> str:
+    """The instructions with the table's names to pick from (about 1,100 names, roughly 6,000 tokens)."""
+    return f"{SYSTEM}\n\nFood table:\n" + "; ".join(f["canonicalName"] for f in index.foods if _pickable(f))
+
+
+def _picked(index: FoodIndex, name) -> dict | None:
+    """The table's food the AI named, if it is really there and may be picked."""
+    name = str(name or "").strip().lower()
+    hit = index.names.get(name)
+    f = hit[0] if hit else getattr(index.exact(name), "food", None) if name else None
+    return f if f and _pickable(f) else None
 
 
 def _around(text: str) -> tuple[str, str | None, int | None]:
@@ -203,7 +208,7 @@ def parse(text: str, index: FoodIndex, llm: LlmClient | None) -> dict:
         if not found:
             raise ValueError("I can't read that right now. Try again in a minute.")
         return {"items": found, "mealType": meal, "daysAgo": days, "usedAi": False}
-    answer = llm.structured(SYSTEM, f"What they ate:\n<eaten>\n{text}\n</eaten>", SCHEMA, tool_name="meal_items",
+    answer = llm.structured(_system(index), f"What they ate:\n<eaten>\n{text}\n</eaten>", SCHEMA, tool_name="meal_items",
                             max_tokens=4000)
     return _checked(answer, index, meal, days)
 
@@ -212,7 +217,7 @@ def listen(audio: Media, index: FoodIndex, llm: LlmClient | None) -> dict:
     """A recording → the same as `parse`, in one AI call."""
     if not llm or "audio" not in getattr(llm, "accepts", ()):
         raise ValueError("Voice isn't available right now. Please type it instead.")
-    answer = llm.structured(SYSTEM, "The eater says what they ate in this recording.", SCHEMA, tool_name="meal_items",
+    answer = llm.structured(_system(index), "The eater says what they ate in this recording.", SCHEMA, tool_name="meal_items",
                             max_tokens=4000, media=[audio])
     heard = str(answer.get("heard") or "").strip()
     if not heard and not answer.get("items"):
@@ -231,21 +236,21 @@ def _checked(answer: dict, index: FoodIndex, meal: str | None, days: int | None)
             raise ValueError(TOO_MUCH)  # not left out quietly: the rest alone would be a wrong meal
         if isinstance(a, dict) and a.get("quantity") == 0:
             continue
-        if not isinstance(a, dict) or not str(a.get("name") or "").strip() or not _sane(a):
+        grams = a.get("grams") if isinstance(a, dict) else None
+        if not isinstance(grams, (int, float)) or grams <= 0 or not str(a.get("name") or "").strip():
             log.warning("dropped an item the checks refused")
             continue
         unit = a.get("unit") if a.get("unit") in UNITS else "PIECE"
         qty = a.get("quantity") if isinstance(a.get("quantity"), (int, float)) and a["quantity"] > 0 else 1
-        per, grams = a["per100g"], float(a["grams"])
-        f = _ready(index, str(a.get("food") or ""))
-        if f:
-            per = f["per100g"]
-            weight, estimated = grams_for(f, qty, unit)
-            if weight and not estimated:
-                if weight > MAX_GRAMS:
-                    raise ValueError(TOO_MUCH)
-                grams = weight
-        items.append(_item(str(a["name"]).strip()[:80], qty, unit, grams, per))
+        f = _picked(index, a.get("food"))
+        # Our own measures beat the AI's weight, except for dishes, whose portions in the table are odd.
+        weight, estimated = grams_for(f if f and f["category"] != "dish" else None, qty, unit)
+        if weight and not estimated:
+            if weight > MAX_GRAMS:
+                raise ValueError(TOO_MUCH)
+            grams = weight
+        per = f["per100g"] if f else {}
+        items.append(_item(str(a["name"]).strip()[:80], qty, unit, float(grams), per))
     if not items:
         raise refuse()
     said = answer.get("meal")

@@ -1,211 +1,388 @@
-name,category,source,source_id,aliases,measures
-onion,veg,USDA,170000,"pyaz, pyaaz, kanda, vengayam, ulli, peyaj, dungri, red onion",PIECE_SMALL=70;PIECE_MEDIUM=110;PIECE_LARGE=150;CUP=160
-spring onion,veg,USDA,170005,"hara pyaz, scallion, green onion, kanda paat",PIECE=15;CUP=100;BUNCH=100
-shallot,veg,USDA,170499,"sambar onion, chinna vengayam, small onion",PIECE=10;CUP=160
-tomato,veg,USDA,170457,"tamatar, thakkali, tameta, tomatoes",PIECE_SMALL=80;PIECE_MEDIUM=120;PIECE_LARGE=180;CUP=180
-tomato puree,veg,USDA,170460,tamatar puree,CUP=250;TBSP=16
-potato,veg,USDA,170026,"aloo, alu, batata, urulaikizhangu, bangaladumpa, alu",PIECE_SMALL=100;PIECE_MEDIUM=170;PIECE_LARGE=300;CUP=150
-sweet potato,veg,USDA,168482,"shakarkandi, ratalu, sakkaraivalli",PIECE_MEDIUM=130;CUP=133
-carrot,veg,USDA,170393,"gajar, carrot",PIECE_SMALL=50;PIECE_MEDIUM=61;PIECE_LARGE=72;CUP=128
-beetroot,veg,USDA,169145,"chukandar, beet",PIECE_MEDIUM=82;CUP=136
-radish,veg,USDA,168451,"mooli, mullangi, mula",PIECE_MEDIUM=340;CUP=116
-cauliflower,veg,USDA,169986,"gobi, phool gobi, phoolgobhi, cauli",PIECE_MEDIUM=575;CUP=107
-cabbage,veg,USDA,169975,"patta gobi, band gobhi, muttaikose, kobi",PIECE_MEDIUM=900;CUP=89
-broccoli,veg,USDA,170379,| CUP=91;PIECE_MEDIUM=150,
-green peas,veg,USDA,170419,"matar, mattar, hara matar, pattani, vatana, peas",CUP=145;TBSP=9
-frozen peas,veg,USDA,170016,frozen matar,CUP=134
-green beans,veg,USDA,169961,"french beans, phali, beans, farasbi",CUP=100;PIECE=6
-okra,veg,USDA,169260,"bhindi, bhendi, vendakkai, lady finger, ladies finger",PIECE=12;CUP=100
-brinjal,veg,USDA,169228,"baingan, eggplant, aubergine, vankaya, kathirikai, vange",PIECE_SMALL=70;PIECE_MEDIUM=250;PIECE_LARGE=450;CUP=82
-bottle gourd,veg,COFID,13-249,"lauki, dudhi, ghiya, sorakaya, suraikkai, doodhi, dudhi bhopla",PIECE_MEDIUM=800;CUP=116
-bitter gourd,veg,USDA,168393,"karela, pavakkai, kakarakaya",PIECE_MEDIUM=100;CUP=93
-ridge gourd,veg,COFID,13-254,"turai, tori, peerkangai, beerakaya",PIECE_MEDIUM=200;CUP=100
-pumpkin,veg,USDA,168448,"kaddu, kaddoo, poosanikai, lal bhopla, sitaphal",CUP=116
-cucumber,veg,USDA,168409,"kheera, kakdi, vellarikai",PIECE_MEDIUM=300;CUP=104
-capsicum,veg,USDA,170427,"shimla mirch, bell pepper, green capsicum, green bell pepper",PIECE_SMALL=74;PIECE_MEDIUM=119;PIECE_LARGE=164;CUP=149
-red bell pepper,veg,USDA,170108,"red capsicum, red shimla mirch",PIECE_MEDIUM=119;CUP=149
-green chilli,veg,USDA,170497,"hari mirch, mirchi, green chili, pachai milagai, hirvi mirchi, chilli, chili",PIECE=4;TSP=3;TBSP=9
-red chilli whole,spice,USDA,170106,"lal mirch whole, dried red chilli, sookhi lal mirch, kashmiri chilli whole, byadgi chilli",PIECE=1;TSP=2
-garlic,veg,USDA,169230,"lahsun, lehsun, poondu, vellulli, lasun",CLOVE=3;PIECE=3;TSP=3;TBSP=9;PIECE_MEDIUM=40
-ginger,veg,USDA,169231,"adrak, inji, allam, ale, aadu",INCH=6;PIECE=6;TSP=2;TBSP=6
-ginger garlic paste,veg,MIX,ginger:50;garlic:50,"adrak lahsun paste, ginger-garlic paste, gg paste",TSP=5;TBSP=15
-spinach,leafy,USDA,168462,"palak, palakura, keerai, spinach leaves",CUP=30;BUNCH=250;HANDFUL=25
-fenugreek leaves,leafy,COFID,13-243,"methi, methi leaves, fresh methi, vendhaya keerai, menthikura",CUP=20;BUNCH=100;HANDFUL=20
-dried fenugreek leaves,spice,MANUAL,,"kasuri methi, kasoori methi, dried methi",TSP=1;TBSP=3
-mustard greens,leafy,USDA,169256,"sarson, sarson ka saag, sarson leaves",CUP=56;BUNCH=250
-coriander leaves,herb,USDA,169997,"dhania, dhaniya, hara dhania, kothimbir, kothamalli, cilantro, coriander, dhaniya patta",CUP=16;TBSP=1;HANDFUL=10;BUNCH=50;SPRIG=1
-mint leaves,herb,USDA,173475,"pudina, pudhina, mint",CUP=12;TBSP=1;HANDFUL=8;BUNCH=40;SPRIG=1
-curry leaves,herb,COFID,13-821,"kadi patta, kadhi patta, karivepaku, kariveppilai, curry patta",PIECE=0.1;SPRIG=1;TBSP=1;HANDFUL=4
-lettuce,leafy,USDA,169249,salad patta,CUP=36
-mushroom,veg,USDA,169251,"khumb, khumbi, kalaan",CUP=70;PIECE=18
-sweet corn,veg,USDA,169998,"makka, makai, bhutta, corn kernels",CUP=154;PIECE=90
-raw banana,veg,USDA,168215,"kachcha kela, vazhakkai, plantain",PIECE_MEDIUM=180
-drumstick,veg,USDA,170483,"sahjan, murungakkai, shevga",PIECE=30
-jackfruit,fruit,USDA,174687,"kathal, palaa",CUP=165
-yam,veg,USDA,170071,"suran, jimikand, elephant foot yam, senai",CUP=150
-colocasia,veg,USDA,169308,"arbi, arvi, seppankizhangu, alu (colocasia)",PIECE=40;CUP=104
-tindora,veg,MANUAL,,"tinda, tondli, kovakkai, dondakaya, ivy gourd",PIECE=10;CUP=100
-lemon,fruit,USDA,167746,"nimbu, limbu, elumichai, lime",PIECE=60;PIECE_SMALL=40
-lemon juice,fruit,USDA,167747,"nimbu ras, lime juice, nimbu juice",TSP=5;TBSP=15;CUP=244
-banana,fruit,USDA,173944,"kela, vazhaipazham, arati pandu",PIECE_SMALL=101;PIECE_MEDIUM=118;PIECE_LARGE=136;CUP=150
-apple,fruit,USDA,171688,"seb, saib",PIECE_SMALL=149;PIECE_MEDIUM=182;PIECE_LARGE=223;CUP=125
-mango,fruit,USDA,169910,"aam, mambazham, amba",PIECE_MEDIUM=336;CUP=165
-raw mango,fruit,MANUAL,,"kairi, kachcha aam, mangai",PIECE_MEDIUM=200;CUP=165
-orange,fruit,USDA,169097,"santra, narangi, orange",PIECE_MEDIUM=131
-papaya,fruit,USDA,169926,"papita, pappali",CUP=145
-pomegranate,fruit,USDA,169134,"anar, anaar, mathulai",PIECE_MEDIUM=282;CUP=174;TBSP=11
-grapes,fruit,USDA,174683,"angoor, drakshe",CUP=151;PIECE=5
-pineapple,fruit,USDA,169124,ananas,CUP=165
-watermelon,fruit,USDA,167765,"tarbooz, kalingar",CUP=152
-guava,fruit,USDA,173044,"amrood, peru, koyya",PIECE_MEDIUM=55
-coconut fresh,nut,USDA,170169,"nariyal, thengai, kobbari, fresh coconut, grated coconut",CUP=80;TBSP=5;PIECE=400
-desiccated coconut,nut,USDA,170170,"sukha nariyal, copra, dry coconut, khopra",CUP=78;TBSP=5
-coconut milk,liquid,USDA,170173,"nariyal doodh, thengai paal",CUP=226;TBSP=15;ML=0.94
-tamarind,fruit,USDA,167763,"imli, puli, chinch, tamarind pulp",TBSP=15;TSP=5;PIECE=10
-dates,fruit,USDA,168191,"khajur, pericham pazham",PIECE=24;CUP=147
-raisins,fruit,USDA,168164,"kishmish, kismis, ularntha thiratchai",TBSP=9;CUP=145;PIECE=0.5
-rice,grain,USDA,169756,"chawal, chaval, arisi, annam, white rice, sona masoori",CUP=185;TBSP=12
-basmati rice,grain,COFID,11-857,"basmati chawal, basmati",CUP=185;TBSP=12
-brown rice,grain,USDA,169703,| CUP=185,
-cooked rice,grain,USDA,168878,"pakka chawal, boiled rice, steamed rice, bhaat, cooked white rice",CUP=160;KATORI=150
-poha,grain,MANUAL,,"flattened rice, beaten rice, aval, avalakki, chivda rice, chura, pohe",CUP=75;TBSP=5
-puffed rice,grain,USDA,173912,"murmura, mamra, kurmura, pori, muri",CUP=14
-whole wheat flour,flour,USDA,168944,"atta, gehun ka atta, chapati flour, wheat flour, godhuma pindi",CUP=120;TBSP=8;TSP=2.6
-refined flour,flour,USDA,168894,"maida, all purpose flour, plain flour, maida flour",CUP=125;TBSP=8;TSP=2.6
-semolina,flour,USDA,169715,"sooji, suji, rava, rawa, ravva, bombay rava",CUP=167;TBSP=10;TSP=3.5
-gram flour,flour,USDA,174288,"besan, kadalai maavu, senagapindi, chana flour, gram flour",CUP=92;TBSP=7;TSP=2.5
-rice flour,flour,USDA,169714,"chawal ka atta, arisi maavu, akki hittu",CUP=158;TBSP=10
-corn flour,flour,USDA,169698,"cornflour, corn starch, arrowroot",TBSP=8;TSP=2.7;CUP=128
-maize flour,flour,USDA,169697,"makki ka atta, makki atta, maize atta",CUP=122;TBSP=8
-millet flour,flour,USDA,172023,"bajra atta, bajre ka atta, pearl millet flour",CUP=119;TBSP=8
-finger millet flour,flour,MANUAL,,"ragi, ragi flour, nachni, kezhvaragu",CUP=120;TBSP=8
-sorghum flour,flour,USDA,168943,"jowar atta, jowar flour, jonna pindi",CUP=121;TBSP=8
-oats,grain,USDA,173904,"rolled oats, jai",CUP=81;TBSP=5
-vermicelli,grain,USDA,169736,"seviyan, semiya, sevai, shavige",CUP=76
-pasta,grain,USDA,169736,"macaroni, spaghetti, penne",CUP=100
-bread,grain,USDA,174924,"white bread, pav, double roti",SLICE=25;PIECE=25
-brown bread,grain,USDA,172688,whole wheat bread,SLICE=28;PIECE=28
-roti,grain,INDB,ASC096,"chapati, chapathi, phulka, fulka, rotli, poli",PIECE=40
-paratha,grain,INDB,ASC097,"parantha, plain paratha",PIECE=80
-quinoa,grain,USDA,168874,| CUP=170,
-sago,grain,USDA,169717,"sabudana, javvarisi, sabudane",CUP=152;TBSP=10
-broken wheat,grain,USDA,170688,"dalia, daliya, lapsi, godhumai rava",CUP=140;TBSP=9
-toor dal,legume,USDA,172436,"arhar dal, tuvar dal, tur dal, toovar, thuvaram paruppu, kandi pappu, pigeon peas, toor, arhar ki dal, toor ki dal",CUP=200;TBSP=12
-masoor dal,legume,USDA,172420,"masoor, red lentils, lentils, mysore paruppu, masoor ki dal",CUP=192;TBSP=12
-chana dal,legume,COFID,13-076,"chana daal, bengal gram dal, kadalai paruppu, senaga pappu, split chickpeas",CUP=200;TBSP=12
-moong dal,legume,COFID,13-098,"moong daal, mung dal, yellow moong, pasi paruppu, pesara pappu, split moong, moong ki dal, dhuli moong",CUP=200;TBSP=12
-whole moong,legume,USDA,174256,"green gram, sabut moong, hara moong, mung beans, pachai payaru, green moong, sabut moong dal, moong whole",CUP=207;TBSP=12
-sprouted moong,legume,USDA,169957,"moong sprouts, bean sprouts, ankurit moong",CUP=104
-urad dal,legume,COFID,13-060,"urad daal, ulundu, ulundhu, uddina bele, minapappu, white urad, split urad, black gram dal, dhuli urad, dhuli urad dal, white urad dal",CUP=200;TBSP=12
-whole urad,legume,COFID,13-056,"sabut urad, kali dal, whole black gram, kaali urad",CUP=200;TBSP=12
-chickpeas,legume,USDA,173756,"kabuli chana, chole, chana, chhole, garbanzo, white chana, safed chana",CUP=200;TBSP=12
-black chickpeas,legume,COFID,13-074,"kala chana, kale chane, brown chana, desi chana, kadalai",CUP=200;TBSP=12
-boiled chickpeas,legume,USDA,173757,"boiled chana, cooked chickpeas, canned chickpeas",CUP=164
-rajma,legume,USDA,173744,"kidney beans, red kidney beans, rajmah",CUP=184;TBSP=12
-boiled rajma,legume,USDA,175194,"cooked rajma, boiled kidney beans, canned kidney beans",CUP=177
-black eyed peas,legume,USDA,173758,"lobia, chawli, karamani, alasande",CUP=167;TBSP=12
-soy chunks,legume,USDA,174275,"soya chunks, nutrela, meal maker, soya bari",CUP=50;PIECE=1.5
-soybean,legume,USDA,174270,"soya bean, soyabean, bhatmas",CUP=186
-peanuts,nut,USDA,172430,"moongphali, mungfali, shengdana, verkadalai, groundnut",CUP=146;TBSP=9;HANDFUL=30
-milk,dairy,USDA,171265,"doodh, dudh, paal, palu, full cream milk, whole milk",CUP=244;TBSP=15;TSP=5;ML=1.03;L=1030;GLASS=250
-toned milk,dairy,USDA,171267,"low fat milk, 2% milk, double toned milk",CUP=244;ML=1.03
-skimmed milk,dairy,USDA,171269,"skim milk, fat free milk",CUP=245;ML=1.03
-curd,dairy,USDA,171284,"dahi, yogurt, yoghurt, thayir, perugu, mosaru, doi",CUP=245;TBSP=15;KATORI=150
-hung curd,dairy,USDA,171304,"greek yogurt, hung dahi",CUP=245;TBSP=17
-buttermilk,dairy,USDA,170874,"chaas, chhach, majjige, moru, mor",CUP=245;GLASS=250
-paneer,dairy,COFID,12-495,"cottage cheese, chhena, panir, paneer cubes",CUP=150;PIECE=15;TBSP=10
-cheese,dairy,USDA,170899,"cheddar, processed cheese, cheese slice",SLICE=20;CUP=113;TBSP=7
-mozzarella,dairy,USDA,170845,pizza cheese,CUP=112
-butter,dairy,USDA,173410,"makhan, makkhan, vennai, white butter, amul butter",TBSP=14;TSP=4.7;CUP=227
-ghee,fat,USDA,173412,"desi ghee, clarified butter, neyyi, nei, tup, toop, ghee",TBSP=13;TSP=4.3;CUP=205
-fresh cream,dairy,USDA,170859,"malai, cream, heavy cream, whipping cream",TBSP=15;CUP=238
-low fat cream,dairy,USDA,170857,"cooking cream, amul fresh cream",TBSP=15;CUP=240
-khoya,dairy,MANUAL,,"mawa, khoa, khova",CUP=150;TBSP=12
-condensed milk,dairy,USDA,171275,milkmaid,TBSP=20;CUP=306
-milk powder,dairy,USDA,173454,"doodh powder, dry milk",TBSP=7;CUP=128
-egg,egg,USDA,171287,"anda, ande, mutta, guddu, egg",PIECE=50;PIECE_SMALL=38;PIECE_MEDIUM=44;PIECE_LARGE=50
-egg white,egg,USDA,172183,anda safedi,PIECE=33
-chicken,meat,USDA,171052,"murgh, murg, kozhi, kodi, chicken curry cut, chicken with bone, chicken thighs, chicken thigh, chicken legs, chicken drumsticks, chicken pieces",PIECE=60;CUP=140
-chicken breast,meat,USDA,171077,"boneless chicken, chicken boneless",PIECE=170
-mutton,meat,USDA,175303,"gosht, goat meat, lamb, bakra, aattu kari, mutton curry cut",PIECE=40;CUP=140
-minced meat,meat,USDA,174370,"keema, kheema, mince",CUP=225
-fish,fish,USDA,175176,"machli, machhi, meen, chepa, fish fillet, rohu, katla",PIECE=100
-prawns,fish,USDA,175179,"jhinga, chingri, eral, shrimp",PIECE=8;CUP=145
-pomfret,fish,USDA,173682,"paplet, vavval",PIECE=250
-mackerel,fish,USDA,175119,"bangda, ayala, aiyla",PIECE=150
-sardine,fish,USDA,175139,"mathi, chaala, tarli",PIECE=25
-salmon,fish,USDA,175167,| PIECE=150,
-tuna,fish,USDA,173709,| CUP=154,
-oil,fat,USDA,171017,"cooking oil, refined oil, sunflower oil, tel, ennai, vegetable oil, nune, sunflower refined oil, vegetable cooking oil",TBSP=13.6;TSP=4.5;CUP=218;ML=0.92
-mustard oil,fat,USDA,172337,"sarson ka tel, sarson tel, kadugu ennai",TBSP=13.6;TSP=4.5;ML=0.92
-coconut oil,fat,USDA,171412,"nariyal tel, thengai ennai, kobbari nune",TBSP=13.6;TSP=4.5;ML=0.92
-groundnut oil,fat,USDA,171410,"peanut oil, moongphali tel, kadalai ennai",TBSP=13.5;TSP=4.5;ML=0.92
-sesame oil,fat,USDA,171016,"til ka tel, gingelly oil, nallennai, til oil",TBSP=13.6;TSP=4.5;ML=0.92
-olive oil,fat,USDA,171413,| TBSP=13.5;TSP=4.5;ML=0.92,
-vanaspati,fat,USDA,173584,"dalda, vegetable ghee",TBSP=12.8;TSP=4.3
-cumin seeds,spice,USDA,170923,"jeera, zeera, jira, jeerakam, jilakara, sabut jeera",TSP=2.1;TBSP=6;PINCH=0.3
-cumin powder,spice,USDA,170923,"jeera powder, bhuna jeera, roasted cumin powder, ground cumin",TSP=2;TBSP=6;PINCH=0.3
-coriander seeds,spice,USDA,170922,"sabut dhania, dhania seeds, kothamalli vidhai",TSP=1.8;TBSP=5
-coriander powder,spice,USDA,170922,"dhania powder, dhaniya powder, ground coriander, malli thool",TSP=2;TBSP=5;PINCH=0.3
-turmeric,spice,USDA,172231,"haldi, manjal, pasupu, halad, turmeric powder",TSP=3;TBSP=9;PINCH=0.3
-red chilli powder,spice,USDA,171319,"lal mirch, lal mirch powder, mirchi powder, kashmiri lal mirch, kashmiri chilli powder, chilli powder, milagai thool, cayenne, kashmiri mirch powder, kashmiri mirch",TSP=2.5;TBSP=8;PINCH=0.3
-garam masala,spice,MIX,cumin seeds:25;coriander seeds:25;black pepper:15;green cardamom:10;cinnamon:10;cloves:10;bay leaf:5,garam masala powder,TSP=2;TBSP=6;PINCH=0.3
-mustard seeds,spice,USDA,170929,"rai, kadugu, avalu, mohri, rai seeds",TSP=3.3;TBSP=10
-fenugreek seeds,spice,USDA,171324,"methi dana, methi seeds, vendhayam, menthulu",TSP=3.7;TBSP=11
-fennel seeds,spice,USDA,171323,"saunf, sombu, saunf seeds, variyali, perum jeerakam",TSP=2;TBSP=6
-carom seeds,spice,MANUAL,,"ajwain, ajowan, omam, vamu",TSP=2;PINCH=0.3
-nigella seeds,spice,MANUAL,,"kalonji, kalo jeere, onion seeds, karunjeeragam",TSP=2.5
-asafoetida,spice,MANUAL,,"hing, heeng, perungayam, inguva",PINCH=0.2;TSP=2.5
-black pepper,spice,USDA,170931,"kali mirch, kalimirch, milagu, miriyalu, pepper, peppercorns",TSP=2.3;TBSP=6.9;PINCH=0.2;PIECE=0.05
-cloves,spice,USDA,171321,"laung, lavang, krambu, lavangam",PIECE=0.1;TSP=2.1
-green cardamom,spice,USDA,170919,"elaichi, ilaichi, elakkai, yelakki, cardamom",PIECE=0.2;TSP=2
-black cardamom,spice,USDA,170919,"badi elaichi, kali elaichi, moti elaichi",PIECE=1
-cinnamon,spice,USDA,171320,"dalchini, pattai, dalchina chekka, cinnamon stick",PIECE=1;INCH=1;TSP=2.6
-bay leaf,spice,USDA,170917,"tej patta, tejpatta, biryani leaf, brinji ilai",PIECE=0.2
-star anise,spice,USDA,171316,"chakri phool, badiyan, annachi poo",PIECE=0.5
-nutmeg,spice,USDA,171326,"jaiphal, jathikai",PINCH=0.2;TSP=2.2
-mace,spice,USDA,170927,"javitri, jathipathri",PIECE=0.3;TSP=1.7
-saffron,spice,USDA,170934,"kesar, zafran, kumkumapoo",PINCH=0.03;PIECE=0.002
-dry mango powder,spice,MANUAL,,"amchur, amchoor, aamchur",TSP=2.5;PINCH=0.3
-chaat masala,spice,MIX,dry mango powder:40;cumin seeds:25;salt:25;black pepper:10,chat masala,TSP=2.5;PINCH=0.3
-sambar powder,spice,MIX,coriander seeds:40;red chilli powder:30;chana dal:15;fenugreek seeds:5;cumin seeds:5;black pepper:5,"sambhar powder, sambar masala",TSP=2.5;TBSP=7
-pav bhaji masala,spice,MIX,garam masala:40;red chilli powder:30;coriander seeds:30,| TSP=2.5;TBSP=7,
-kitchen king masala,spice,MIX,garam masala:40;red chilli powder:30;coriander seeds:30,"chole masala, chana masala, biryani masala, meat masala, chicken masala, curry powder",TSP=2.5;TBSP=7
-sesame seeds,nut,USDA,170150,"til, ellu, nuvvulu, white til",TSP=3;TBSP=9
-poppy seeds,spice,USDA,171330,"khus khus, khaskhas, posto, kasakasa",TSP=2.8;TBSP=8.8
-dried ginger,spice,USDA,170926,"saunth, sonth, chukku, dry ginger powder, ginger powder",TSP=1.8
-garlic powder,spice,USDA,171325,lahsun powder,TSP=3.1
-oregano,spice,USDA,171328,"chilli flakes, pizza seasoning, mixed herbs",TSP=1;TBSP=3
-almonds,nut,USDA,170567,"badam, badaam, vadumai",PIECE=1.2;TBSP=9;CUP=143;HANDFUL=28
-cashews,nut,USDA,170162,"kaju, mundiri, munthiri, cashew nuts, godambi",PIECE=1.6;TBSP=9;CUP=137;HANDFUL=28
-pistachios,nut,USDA,170184,"pista, pistachio",PIECE=0.6;TBSP=8;CUP=123
-walnuts,nut,USDA,170187,"akhrot, akrot",PIECE=4;CUP=117
-melon seeds,nut,USDA,169407,"magaz, char magaz, kharbuja beej",TBSP=8
-fox nuts,nut,USDA,170149,"makhana, phool makhana, lotus seeds",CUP=14;HANDFUL=10
-flax seeds,nut,USDA,169414,"alsi, javas, ali vidai",TBSP=10;TSP=3.4
-chia seeds,nut,USDA,170554,"sabja, basil seeds, tukmaria",TBSP=12;TSP=4
-sugar,sweet,USDA,169655,"cheeni, chini, shakkar, sakkarai, panchadara, sakhar",TSP=4.2;TBSP=12.5;CUP=200
-jaggery,sweet,MANUAL,,"gur, gud, vellam, bellam, bella, gul, jaggery powder",TSP=4;TBSP=12;CUP=200;PIECE=10
-brown sugar,sweet,USDA,168833,| TSP=4.6;TBSP=13.8;CUP=220,
-honey,sweet,USDA,169640,"shahad, madhu, then, thaen",TSP=7;TBSP=21;CUP=339
-powdered sugar,sweet,USDA,169656,"icing sugar, pisi cheeni, bura",TSP=2.5;TBSP=8;CUP=120
-salt,misc,USDA,173468,"namak, uppu, mith, rock salt, sendha namak, black salt, kala namak",TSP=6;TBSP=18;PINCH=0.4
-water,liquid,USDA,174158,"paani, pani, neer, neeru, tanni, hot water, warm water",CUP=237;TBSP=15;TSP=5;ML=1;L=1000;GLASS=240
-tea leaves,misc,USDA,173227,"chai patti, chai patti, tea powder, chai leaves, tea",TSP=2;TBSP=6
-coffee powder,misc,USDA,171893,"coffee, instant coffee, filter coffee powder",TSP=1.8;TBSP=5
-tomato ketchup,sauce,USDA,168556,"ketchup, tomato sauce",TBSP=17;TSP=6
-soy sauce,sauce,USDA,174277,| TBSP=16;TSP=5.3,
-vinegar,sauce,USDA,172237,sirka,TBSP=15;TSP=5
-green chutney,sauce,INDB,BFP444,"hari chutney, pudina chutney, coriander chutney",TBSP=15
-tamarind chutney,sauce,INDB,ASC281,"imli chutney, saunth chutney, meethi chutney",TBSP=20
-baking soda,misc,USDA,175040,"meetha soda, khane ka soda, cooking soda, soda bicarbonate",TSP=4.6;PINCH=0.5
-baking powder,misc,USDA,172803,| TSP=4.6,
-eno,misc,USDA,175040,"fruit salt, eno fruit salt",TSP=5;PACKET=5
-yeast,misc,USDA,175043,khameer,TSP=4;PACKET=7
-tofu,legume,USDA,172475,soya paneer,CUP=252;PIECE=20
-papad,grain,MANUAL,,"papadum, pappadam, appalam",PIECE=12
-cocoa powder,misc,USDA,169593,| TBSP=5.4;TSP=1.8,
-chocolate,sweet,USDA,170273,dark chocolate,PIECE=10;CUP=170
-vanilla essence,misc,USDA,173471,"vanilla extract, essence",TSP=4.2
-rose water,liquid,USDA,174158,gulab jal,TSP=5;TBSP=15
-kewra water,liquid,USDA,174158,kewra essence,TSP=5
+name,category,source,source_id,fallback,aliases,measures
+onion,veg,IFCT,G017,USDA:170000,"pyaz, pyaaz, kanda, vengayam, ulli, peyaj, dungri, red onion",PIECE_SMALL=70;PIECE_MEDIUM=110;PIECE_LARGE=150;CUP=160
+spring onion,veg,IFCT,D058,USDA:170005,"hara pyaz, scallion, green onion, kanda paat",PIECE=15;CUP=100;BUNCH=100
+shallot,veg,IFCT,G018,USDA:170499,"sambar onion, chinna vengayam, small onion",PIECE=10;CUP=160
+tomato,veg,IFCT,D075+D076,USDA:170457,"tamatar, thakkali, tameta, tomatoes",PIECE_SMALL=80;PIECE_MEDIUM=120;PIECE_LARGE=180;CUP=180
+tomato puree,veg,USDA,170460,,tamatar puree,CUP=250;TBSP=16
+potato,veg,IFCT,F006+F007,USDA:170026,"aloo, batata, urulaikizhangu, bangaladumpa, alu",PIECE_SMALL=100;PIECE_MEDIUM=170;PIECE_LARGE=300;CUP=150
+sweet potato,veg,IFCT,F013+F014,USDA:168482,"shakarkandi, ratalu, sakkaraivalli",PIECE_MEDIUM=130;CUP=133
+carrot,veg,IFCT,F002+F003,USDA:170393,"gajar, carrot",PIECE_SMALL=50;PIECE_MEDIUM=61;PIECE_LARGE=72;CUP=128
+beetroot,veg,IFCT,F001,USDA:169145,"chukandar, beet",PIECE_MEDIUM=82;CUP=136
+radish,veg,IFCT,F010,USDA:168451,"mooli, mullangi, mula",PIECE_MEDIUM=340;CUP=116
+cauliflower,veg,IFCT,D036,USDA:169986,"gobi, phool gobi, phoolgobhi, cauli",PIECE_MEDIUM=575;CUP=107
+cabbage,veg,IFCT,C015,USDA:169975,"patta gobi, band gobhi, muttaikose, kobi",PIECE_MEDIUM=900;CUP=89
+broccoli,veg,USDA,170379,,,CUP=91;PIECE_MEDIUM=150
+green peas,veg,IFCT,D061,USDA:170419,"matar, mattar, hara matar, pattani, vatana, peas",CUP=145;TBSP=9
+frozen peas,veg,IFCT,D061,USDA:170016,frozen matar,CUP=134
+green beans,veg,IFCT,D049+D050,USDA:169961,"french beans, phali, beans, farasbi",CUP=100;PIECE=6
+okra,veg,IFCT,D056,USDA:169260,"bhindi, bhendi, vendakkai, lady finger, ladies finger",PIECE=12;CUP=100
+brinjal,veg,IFCT,D031,USDA:169228,"baingan, eggplant, aubergine, vankaya, kathirikai, vange, eggplants",PIECE_SMALL=70;PIECE_MEDIUM=250;PIECE_LARGE=450;CUP=82
+bottle gourd,veg,IFCT,D007+D008+D009,COFID:13-249,"lauki, dudhi, ghiya, sorakaya, suraikkai, doodhi, dudhi bhopla",PIECE_MEDIUM=800;CUP=116
+bitter gourd,veg,IFCT,D004+D005+D006,USDA:168393,"karela, pavakkai, kakarakaya",PIECE_MEDIUM=100;CUP=93
+ridge gourd,veg,IFCT,D068,COFID:13-254,"turai, tori, peerkangai, beerakaya",PIECE_MEDIUM=200;CUP=100
+pumpkin,veg,IFCT,D066,USDA:168448,"kaddu, kaddoo, poosanikai, lal bhopla, sitaphal",CUP=116
+cucumber,veg,IFCT,D043+D044,USDA:168409,"kheera, kakdi, vellarikai",PIECE_MEDIUM=300;CUP=104
+capsicum,veg,IFCT,D033,USDA:170427,"shimla mirch, bell pepper, green capsicum, green bell pepper",PIECE_SMALL=74;PIECE_MEDIUM=119;PIECE_LARGE=164;CUP=149
+red bell pepper,veg,IFCT,D034,USDA:170108,"red capsicum, red shimla mirch",PIECE_MEDIUM=119;CUP=149
+green chilli,veg,IFCT,G008,USDA:170497,"hari mirch, mirchi, green chili, pachai milagai, hirvi mirchi, chilli, chili",PIECE=4;TSP=3;TBSP=9
+red chilli whole,spice,IFCT,G022,USDA:170106,"lal mirch whole, dried red chilli, sookhi lal mirch, kashmiri chilli whole, byadgi chilli",PIECE=1;TSP=2
+garlic,veg,IFCT,G011+G012,USDA:169230,"lahsun, lehsun, poondu, vellulli, lasun",CLOVE=3;PIECE=3;TSP=3;TBSP=9;PIECE_MEDIUM=40
+ginger,veg,IFCT,G014,USDA:169231,"adrak, inji, allam, ale, aadu",INCH=6;PIECE=6;TSP=2;TBSP=6
+ginger garlic paste,veg,MIX,ginger:50;garlic:50,,"adrak lahsun paste, ginger-garlic paste, gg paste",TSP=5;TBSP=15
+spinach,leafy,IFCT,C033,USDA:168462,"palak, palakura, keerai, spinach leaves",CUP=30;BUNCH=250;HANDFUL=25
+fenugreek leaves,leafy,IFCT,C020,COFID:13-243,"methi, methi leaves, fresh methi, vendhaya keerai, menthikura",CUP=20;BUNCH=100;HANDFUL=20
+dried fenugreek leaves,spice,NONE,,,"kasuri methi, kasoori methi, dried methi",TSP=1;TBSP=3
+mustard greens,leafy,IFCT,C026,USDA:169256,"sarson, sarson ka saag, sarson leaves",CUP=56;BUNCH=250
+coriander leaves,herb,IFCT,G009,USDA:169997,"dhania, dhaniya, hara dhania, kothimbir, kothamalli, cilantro, coriander, dhaniya patta",CUP=16;TBSP=1;HANDFUL=10;BUNCH=50;SPRIG=1
+mint leaves,herb,IFCT,G016,USDA:173475,"pudina, pudhina, mint",CUP=12;TBSP=1;HANDFUL=8;BUNCH=40;SPRIG=1
+curry leaves,herb,IFCT,G010,COFID:13-821,"kadi patta, kadhi patta, karivepaku, kariveppilai, curry patta",PIECE=0.1;SPRIG=1;TBSP=1;HANDFUL=4
+lettuce,leafy,IFCT,C025,USDA:169249,salad patta,CUP=36
+mushroom,veg,IFCT,J001,USDA:169251,"khumb, khumbi, kalaan",CUP=70;PIECE=18
+sweet corn,veg,IFCT,A008,USDA:169998,"makka, makai, bhutta, corn kernels",CUP=154;PIECE=90
+raw banana,veg,IFCT,D063,USDA:168215,"kachcha kela, vazhakkai, plantain",PIECE_MEDIUM=180
+drumstick,veg,IFCT,D046,USDA:170483,"sahjan, murungakkai, shevga",PIECE=30
+jackfruit,fruit,IFCT,D051,USDA:174687,"kathal, palaa, raw jackfruit, kachcha kathal",CUP=165
+yam,veg,IFCT,F017,USDA:170071,"suran, sooran, jimikand, elephant foot yam, senai",CUP=150
+colocasia,veg,IFCT,F004,USDA:169308,"arbi, arvi, seppankizhangu, alu (colocasia)",PIECE=40;CUP=104
+tindora,veg,IFCT,D054+D055,,"tondli, kovakkai, dondakaya, ivy gourd",PIECE=10;CUP=100
+lemon,fruit,USDA,167746,,"nimbu, limbu, elumichai, lime",PIECE=60;PIECE_SMALL=40
+lemon juice,fruit,USDA,167747,,"nimbu ras, lime juice, nimbu juice",TSP=5;TBSP=15;CUP=244
+banana,fruit,IFCT,E012,USDA:173944,"kela, vazhaipazham, arati pandu",PIECE_SMALL=101;PIECE_MEDIUM=118;PIECE_LARGE=136;CUP=150
+apple,fruit,IFCT,E001+E003,USDA:171688,"seb, saib",PIECE_SMALL=149;PIECE_MEDIUM=182;PIECE_LARGE=223;CUP=125
+mango,fruit,IFCT,E036+E038+E039+E042,USDA:169910,"aam, mambazham, amba",PIECE_MEDIUM=336;CUP=165
+raw mango,fruit,IFCT,D057,,"kairi, kachcha aam, mangai",PIECE_MEDIUM=200;CUP=165
+orange,fruit,IFCT,E047,USDA:169097,"santra, narangi, orange",PIECE_MEDIUM=131
+papaya,fruit,IFCT,E049,USDA:169926,"papita, pappali",CUP=145
+pomegranate,fruit,IFCT,E055,USDA:169134,"anar, anaar, mathulai",PIECE_MEDIUM=282;CUP=174;TBSP=11
+grapes,fruit,IFCT,E026,USDA:174683,"angoor, drakshe",CUP=151;PIECE=5
+pineapple,fruit,IFCT,E053,USDA:169124,ananas,CUP=165
+watermelon,fruit,IFCT,E065+E066,USDA:167765,"tarbooz, kalingar",CUP=152
+guava,fruit,IFCT,E028+E029,USDA:173044,"amrood, peru, koyya",PIECE_MEDIUM=55
+coconut fresh,nut,IFCT,H007,USDA:170169,"nariyal, thengai, kobbari, fresh coconut, grated coconut",CUP=80;TBSP=5;PIECE=400
+desiccated coconut,nut,IFCT,H006,USDA:170170,"sukha nariyal, copra, dry coconut, khopra",CUP=78;TBSP=5
+coconut milk,liquid,USDA,170173,,"nariyal doodh, thengai paal",CUP=226;TBSP=15;ML=0.94
+tamarind,fruit,IFCT,E064,USDA:167763,"imli, puli, chinch, tamarind pulp",TBSP=15;TSP=5;PIECE=10
+dates,fruit,IFCT,E019,USDA:168191,"khajur, pericham pazham",PIECE=24;CUP=147
+raisins,fruit,IFCT,E058,USDA:168164,"kishmish, kismis, ularntha thiratchai",TBSP=9;CUP=145;PIECE=0.5
+rice,grain,IFCT,A015,USDA:169756,"chawal, chaval, arisi, annam, white rice, sona masoori",CUP=185;TBSP=12
+basmati rice,grain,IFCT,A015,COFID:11-857,"basmati chawal, basmati",CUP=185;TBSP=12
+brown rice,grain,IFCT,A013,USDA:169703,,CUP=185
+cooked rice,grain,USDA,168878,,"pakka chawal, boiled rice, steamed rice, bhaat, cooked white rice",CUP=160;KATORI=150
+poha,grain,IFCT,A011,,"flattened rice, beaten rice, aval, avalakki, chivda rice, chura, pohe",CUP=75;TBSP=5
+puffed rice,grain,IFCT,A012,USDA:173912,"murmura, mamra, kurmura, pori, muri",CUP=14
+whole wheat flour,flour,IFCT,A019,USDA:168944,"atta, gehun ka atta, chapati flour, wheat flour, godhuma pindi",CUP=120;TBSP=8;TSP=2.6
+refined flour,flour,IFCT,A018,USDA:168894,"maida, all purpose flour, plain flour, maida flour",CUP=125;TBSP=8;TSP=2.6
+semolina,flour,IFCT,A022,USDA:169715,"sooji, suji, rava, rawa, ravva, bombay rava",CUP=167;TBSP=10;TSP=3.5
+gram flour,flour,IFCT,B001,USDA:174288,"besan, kadalai maavu, senagapindi, chana flour, gram flour",CUP=92;TBSP=7;TSP=2.5
+rice flour,flour,IFCT,A015,USDA:169714,"chawal ka atta, arisi maavu, akki hittu",CUP=158;TBSP=10
+corn flour,flour,USDA,169698,,"cornflour, corn starch, arrowroot",TBSP=8;TSP=2.7;CUP=128
+maize flour,flour,IFCT,A006,USDA:169697,"makki ka atta, makki atta, maize atta",CUP=122;TBSP=8
+millet flour,flour,IFCT,A003,USDA:172023,"bajra atta, bajre ka atta, pearl millet flour",CUP=119;TBSP=8
+finger millet flour,flour,IFCT,A010,,"ragi, ragi flour, nachni, kezhvaragu",CUP=120;TBSP=8
+sorghum flour,flour,IFCT,A005,USDA:168943,"jowar atta, jowar flour, jonna pindi",CUP=121;TBSP=8
+oats,grain,USDA,173904,,"rolled oats, jai",CUP=81;TBSP=5
+vermicelli,grain,IFCT,A023,USDA:169736,"seviyan, semiya, sevai, shavige",CUP=76
+pasta,grain,USDA,169736,,"macaroni, spaghetti, penne",CUP=100
+bread,grain,USDA,174924,,"white bread, pav, double roti",SLICE=25;PIECE=25
+brown bread,grain,USDA,172688,,whole wheat bread,SLICE=28;PIECE=28
+roti,grain,INDB,ASC096,,"chapati, chapathi, phulka, fulka, rotli, poli",PIECE=40
+paratha,grain,INDB,ASC097,,"parantha, plain paratha",PIECE=80
+quinoa,grain,IFCT,A009,USDA:168874,,CUP=170
+sago,grain,USDA,169717,,"sabudana, javvarisi, sabudane",CUP=152;TBSP=10
+broken wheat,grain,IFCT,A021,USDA:170688,"dalia, daliya, lapsi, godhumai rava",CUP=140;TBSP=9
+toor dal,legume,IFCT,B021,USDA:172436,"arhar dal, tuvar dal, tur dal, toovar, thuvaram paruppu, kandi pappu, pigeon peas, toor, arhar ki dal, toor ki dal",CUP=200;TBSP=12
+masoor dal,legume,IFCT,B013,USDA:172420,"masoor, masur, masur dal, red lentils, lentils, mysore paruppu, masoor ki dal",CUP=192;TBSP=12
+chana dal,legume,IFCT,B001,COFID:13-076,"chana daal, bengal gram dal, kadalai paruppu, senaga pappu, split chickpeas",CUP=200;TBSP=12
+moong dal,legume,IFCT,B010,COFID:13-098,"moong daal, mung dal, yellow moong, pasi paruppu, pesara pappu, split moong, moong ki dal, dhuli moong",CUP=200;TBSP=12
+whole moong,legume,IFCT,B011,USDA:174256,"green gram, sabut moong, hara moong, mung beans, pachai payaru, green moong, sabut moong dal, moong whole",CUP=207;TBSP=12
+sprouted moong,legume,USDA,169957,,"moong sprouts, bean sprouts, ankurit moong",CUP=104
+urad dal,legume,IFCT,B003,COFID:13-060,"urad daal, ulundu, ulundhu, uddina bele, minapappu, white urad, split urad, black gram dal, dhuli urad, dhuli urad dal, white urad dal",CUP=200;TBSP=12
+whole urad,legume,IFCT,B004,COFID:13-056,"sabut urad, kali dal, whole black gram, kaali urad",CUP=200;TBSP=12
+chickpeas,legume,IFCT,B002,USDA:173756,"kabuli chana, chole, chana, chhole, garbanzo, white chana, safed chana",CUP=200;TBSP=12
+black chickpeas,legume,IFCT,B002,COFID:13-074,"kala chana, kale chane, brown chana, desi chana, kadalai",CUP=200;TBSP=12
+boiled chickpeas,legume,USDA,173757,,"boiled chana, cooked chickpeas, canned chickpeas",CUP=164
+rajma,legume,IFCT,B020,USDA:173744,"kidney beans, red kidney beans, rajmah",CUP=184;TBSP=12
+boiled rajma,legume,USDA,175194,,"cooked rajma, boiled kidney beans, canned kidney beans",CUP=177
+black eyed peas,legume,IFCT,B006,USDA:173758,"lobia, chawli, karamani, alasande",CUP=167;TBSP=12
+soy chunks,legume,USDA,174275,,"soya chunks, nutrela, meal maker, soya bari",CUP=50;PIECE=1.5
+soybean,legume,IFCT,B025,USDA:174270,"soya bean, soyabean, bhatmas",CUP=186
+peanuts,nut,IFCT,H012,USDA:172430,"moongphali, mungfali, shengdana, verkadalai, groundnut",CUP=146;TBSP=9;HANDFUL=30
+milk,dairy,IFCT,L002,USDA:171265,"doodh, dudh, paal, palu, full cream milk, whole milk, cow milk",CUP=244;TBSP=15;TSP=5;ML=1.03;L=1030;GLASS=250
+toned milk,dairy,USDA,171267,,"low fat milk, 2% milk, double toned milk",CUP=244;ML=1.03
+skimmed milk,dairy,USDA,171269,,"skim milk, fat free milk",CUP=245;ML=1.03
+curd,dairy,USDA,171284,,"dahi, yogurt, yoghurt, thayir, perugu, mosaru, doi, dahee",CUP=245;TBSP=15;KATORI=150
+hung curd,dairy,USDA,171304,,"greek yogurt, hung dahi",CUP=245;TBSP=17
+buttermilk,dairy,USDA,170874,,"chaas, chhach, majjige, moru, mor",CUP=245;GLASS=250
+paneer,dairy,IFCT,L003,COFID:12-495,"cottage cheese, chhena, panir, paneer cubes",CUP=150;PIECE=15;TBSP=10
+cheese,dairy,USDA,170899,,"cheddar, processed cheese, cheese slice",SLICE=20;CUP=113;TBSP=7
+mozzarella,dairy,USDA,170845,,pizza cheese,CUP=112
+butter,dairy,USDA,173410,,"makhan, makkhan, vennai, white butter, amul butter",TBSP=14;TSP=4.7;CUP=227
+ghee,fat,IFCT,T013,USDA:173412,"desi ghee, clarified butter, neyyi, nei, tup, toop, ghee",TBSP=13;TSP=4.3;CUP=205
+fresh cream,dairy,USDA,170859,,"malai, cream, heavy cream, whipping cream",TBSP=15;CUP=238
+low fat cream,dairy,USDA,170857,,"cooking cream, amul fresh cream",TBSP=15;CUP=240
+khoya,dairy,IFCT,L004,,"mawa, khoa, khova",CUP=150;TBSP=12
+condensed milk,dairy,USDA,171275,,milkmaid,TBSP=20;CUP=306
+milk powder,dairy,USDA,173454,,"doodh powder, dry milk",TBSP=7;CUP=128
+egg,egg,IFCT,M001,USDA:171287,"anda, ande, mutta, guddu, egg",PIECE=50;PIECE_SMALL=38;PIECE_MEDIUM=44;PIECE_LARGE=50
+egg white,egg,IFCT,M002,USDA:172183,anda safedi,PIECE=33
+chicken,meat,USDA,171052,,"murgh, murg, kozhi, kodi, chicken curry cut, chicken with bone, chicken thighs, chicken thigh, chicken legs, chicken drumsticks, chicken pieces",PIECE=60;CUP=140
+chicken breast,meat,USDA,171077,,"boneless chicken, chicken boneless",PIECE=170
+mutton,meat,IFCT,O001+O002+O003,USDA:175303,"gosht, goat meat, bakra, aattu kari, mutton curry cut",PIECE=40;CUP=140
+minced meat,meat,USDA,174370,,"keema, kheema, mince",CUP=225
+fish,fish,USDA,175176,,"machli, machhi, meen, chepa, fish fillet",PIECE=100
+prawns,fish,IFCT,S009+S010+Q007+Q008,USDA:175179,"jhinga, chingri, eral, shrimp",PIECE=8;CUP=145
+pomfret,fish,IFCT,P057,USDA:173682,"paplet, vavval",PIECE=250
+mackerel,fish,IFCT,P034,USDA:175119,"bangda, ayala, aiyla",PIECE=150
+sardine,fish,IFCT,P071,USDA:175139,"mathi, chaala, tarli",PIECE=25
+salmon,fish,IFCT,P068,USDA:175167,,PIECE=150
+tuna,fish,IFCT,P084,USDA:173709,,CUP=154
+oil,fat,IFCT,T012,USDA:171017,"cooking oil, refined oil, sunflower oil, tel, ennai, vegetable oil, nune, sunflower refined oil, vegetable cooking oil",TBSP=13.6;TSP=4.5;CUP=218;ML=0.92
+mustard oil,fat,IFCT,T006,USDA:172337,"sarson ka tel, sarson tel, kadugu ennai",TBSP=13.6;TSP=4.5;ML=0.92
+coconut oil,fat,IFCT,T001,USDA:171412,"nariyal tel, thengai ennai, kobbari nune",TBSP=13.6;TSP=4.5;ML=0.92
+groundnut oil,fat,IFCT,T005,USDA:171410,"peanut oil, moongphali tel, kadalai ennai",TBSP=13.5;TSP=4.5;ML=0.92
+sesame oil,fat,IFCT,T004,USDA:171016,"til ka tel, gingelly oil, nallennai, til oil",TBSP=13.6;TSP=4.5;ML=0.92
+olive oil,fat,USDA,171413,,,TBSP=13.5;TSP=4.5;ML=0.92
+vanaspati,fat,IFCT,T014,USDA:173584,"dalda, vegetable ghee",TBSP=12.8;TSP=4.3
+cumin seeds,spice,IFCT,G025,USDA:170923,"jeera, zeera, jira, jeerakam, jilakara, sabut jeera",TSP=2.1;TBSP=6;PINCH=0.3
+cumin powder,spice,IFCT,G025,USDA:170923,"jeera powder, bhuna jeera, roasted cumin powder, ground cumin",TSP=2;TBSP=6;PINCH=0.3
+coriander seeds,spice,IFCT,G024,USDA:170922,"sabut dhania, dhania seeds, kothamalli vidhai",TSP=1.8;TBSP=5
+coriander powder,spice,IFCT,G024,USDA:170922,"dhania powder, dhaniya powder, ground coriander, malli thool",TSP=2;TBSP=5;PINCH=0.3
+turmeric,spice,IFCT,G033,USDA:172231,"haldi, manjal, pasupu, halad, turmeric powder",TSP=3;TBSP=9;PINCH=0.3
+red chilli powder,spice,IFCT,G022,USDA:171319,"lal mirch, lal mirch powder, mirchi powder, kashmiri lal mirch, kashmiri chilli powder, chilli powder, milagai thool, cayenne, kashmiri mirch powder, kashmiri mirch, chilli flakes, red chilli flakes",TSP=2.5;TBSP=8;PINCH=0.3
+garam masala,spice,COFID,13-829,,garam masala powder,TSP=2;TBSP=6;PINCH=0.3
+mustard seeds,spice,IFCT,H013,USDA:170929,"rai, kadugu, avalu, mohri, rai seeds",TSP=3.3;TBSP=10
+fenugreek seeds,spice,IFCT,G026,USDA:171324,"methi dana, methi seeds, vendhayam, menthulu",TSP=3.7;TBSP=11
+fennel seeds,spice,USDA,171323,,"saunf, sombu, saunf seeds, variyali, perum jeerakam",TSP=2;TBSP=6
+carom seeds,spice,IFCT,G029,,"ajwain, ajowan, omam, vamu",TSP=2;PINCH=0.3
+nigella seeds,spice,NONE,,,"kalonji, kalo jeere, onion seeds, karunjeeragam",TSP=2.5
+asafoetida,spice,IFCT,G019,,"hing, heeng, perungayam, inguva",PINCH=0.2;TSP=2.5
+black pepper,spice,IFCT,G031,USDA:170931,"kali mirch, kalimirch, milagu, miriyalu, pepper, peppercorns",TSP=2.3;TBSP=6.9;PINCH=0.2;PIECE=0.05
+cloves,spice,IFCT,G023,USDA:171321,"laung, lavang, krambu, lavangam",PIECE=0.1;TSP=2.1
+green cardamom,spice,IFCT,G020,USDA:170919,"elaichi, ilaichi, elakkai, yelakki, cardamom",PIECE=0.2;TSP=2
+black cardamom,spice,IFCT,G021,USDA:170919,"badi elaichi, kali elaichi, moti elaichi",PIECE=1
+cinnamon,spice,USDA,171320,,"dalchini, pattai, dalchina chekka, cinnamon stick",PIECE=1;INCH=1;TSP=2.6
+bay leaf,spice,USDA,170917,,"tej patta, tejpatta, biryani leaf, brinji ilai",PIECE=0.2
+star anise,spice,USDA,171316,,"chakri phool, badiyan, annachi poo",PIECE=0.5
+nutmeg,spice,IFCT,G028,USDA:171326,"jaiphal, jathikai",PINCH=0.2;TSP=2.2
+mace,spice,IFCT,G027,USDA:170927,"javitri, jathipathri",PIECE=0.3;TSP=1.7
+saffron,spice,USDA,170934,,"kesar, zafran, kumkumapoo",PINCH=0.03;PIECE=0.002
+dry mango powder,spice,NONE,,,"amchur, amchoor, aamchur",TSP=2.5;PINCH=0.3
+chaat masala,spice,MIX,dry mango powder:40;cumin seeds:25;salt:25;black pepper:10,,chat masala,TSP=2.5;PINCH=0.3
+sambar powder,spice,USDA,170924,,"sambhar powder, sambar masala",TSP=2.5;TBSP=7
+pav bhaji masala,spice,USDA,170924,,,TSP=2.5;TBSP=7
+kitchen king masala,spice,USDA,170924,,"chole masala, chana masala, biryani masala, meat masala, chicken masala, curry powder",TSP=2.5;TBSP=7
+sesame seeds,nut,IFCT,H011,USDA:170150,"til, ellu, nuvvulu, white til",TSP=3;TBSP=9
+poppy seeds,spice,IFCT,G032,USDA:171330,"khus khus, khaskhas, posto, kasakasa",TSP=2.8;TBSP=8.8
+dried ginger,spice,USDA,170926,,"saunth, sonth, chukku, dry ginger powder, ginger powder",TSP=1.8
+garlic powder,spice,USDA,171325,,lahsun powder,TSP=3.1
+oregano,spice,USDA,171328,,"pizza seasoning, mixed herbs",TSP=1;TBSP=3
+almonds,nut,IFCT,H001,USDA:170567,"badam, badaam, vadumai",PIECE=1.2;TBSP=9;CUP=143;HANDFUL=28
+cashews,nut,IFCT,H005,USDA:170162,"kaju, mundiri, munthiri, cashew nuts, godambi",PIECE=1.6;TBSP=9;CUP=137;HANDFUL=28
+pistachios,nut,IFCT,H018,USDA:170184,"pista, pistachio",PIECE=0.6;TBSP=8;CUP=123
+walnuts,nut,IFCT,H021,USDA:170187,"akhrot, akrot",PIECE=4;CUP=117
+melon seeds,nut,USDA,169407,,"magaz, char magaz, kharbuja beej",TBSP=8
+fox nuts,nut,USDA,170149,,"makhana, phool makhana, lotus seeds",CUP=14;HANDFUL=10
+flax seeds,nut,IFCT,H014,USDA:169414,"alsi, javas, ali vidai",TBSP=10;TSP=3.4
+chia seeds,nut,USDA,170554,,"sabja, basil seeds, tukmaria",TBSP=12;TSP=4
+sugar,sweet,USDA,169655,,"cheeni, chini, shakkar, sakkarai, panchadara, sakhar",TSP=4.2;TBSP=12.5;CUP=200
+jaggery,sweet,IFCT,I001,,"gur, gud, vellam, bellam, bella, gul, jaggery powder",TSP=4;TBSP=12;CUP=200;PIECE=10
+brown sugar,sweet,USDA,168833,,,TSP=4.6;TBSP=13.8;CUP=220
+honey,sweet,USDA,169640,,"shahad, madhu, then, thaen",TSP=7;TBSP=21;CUP=339
+powdered sugar,sweet,USDA,169656,,"icing sugar, pisi cheeni, bura",TSP=2.5;TBSP=8;CUP=120
+salt,misc,USDA,173468,,"namak, uppu, mith, rock salt, sendha namak, black salt, kala namak",TSP=6;TBSP=18;PINCH=0.4
+water,liquid,USDA,174158,,"paani, pani, neer, neeru, tanni, hot water, warm water",CUP=237;TBSP=15;TSP=5;ML=1;L=1000;GLASS=240
+tea leaves,misc,USDA,173227,,"chai patti, chai patti, tea powder, chai leaves, tea",TSP=2;TBSP=6
+coffee powder,misc,USDA,171893,,"coffee, instant coffee, filter coffee powder",TSP=1.8;TBSP=5
+tomato ketchup,sauce,USDA,168556,,"ketchup, tomato sauce",TBSP=17;TSP=6
+soy sauce,sauce,USDA,174277,,,TBSP=16;TSP=5.3
+vinegar,sauce,USDA,172237,,sirka,TBSP=15;TSP=5
+green chutney,sauce,INDB,BFP444,,"hari chutney, pudina chutney, coriander chutney",TBSP=15
+tamarind chutney,sauce,INDB,ASC281,,"imli chutney, saunth chutney, meethi chutney",TBSP=20
+baking soda,misc,USDA,175040,,"meetha soda, khane ka soda, cooking soda, soda bicarbonate",TSP=4.6;PINCH=0.5
+baking powder,misc,USDA,172803,,,TSP=4.6
+eno,misc,USDA,175040,,"fruit salt, eno fruit salt",TSP=5;PACKET=5
+yeast,misc,USDA,175043,,khameer,TSP=4;PACKET=7
+tofu,legume,USDA,172475,,soya paneer,CUP=252;PIECE=20
+papad,grain,USDA,168106,,"papadum, pappadam, appalam",PIECE=12
+cocoa powder,misc,USDA,169593,,,TBSP=5.4;TSP=1.8
+chocolate,sweet,USDA,170273,,dark chocolate,PIECE=10;CUP=170
+vanilla essence,misc,USDA,173471,,"vanilla extract, essence",TSP=4.2
+rose water,liquid,USDA,174158,,gulab jal,TSP=5;TBSP=15
+kewra water,liquid,USDA,174158,,kewra essence,TSP=5
+amaranth seeds,grain,IFCT,A001+A002,,"rajgira, ramdana, rajgeera, amaranth grain",
+barley,grain,IFCT,A004,,"jau, pearl barley",
+maize on the cob,veg,IFCT,A007,,"desi bhutta, tender maize",
+parboiled rice,grain,IFCT,A014,,"usna chawal, ukda chawal, idli rice, sela rice",
+little millet,grain,IFCT,A016,,"kutki, samai, sama, samo",
+kodo millet,grain,IFCT,A017,,"kodo, kodon, varagu",
+whole wheat,grain,IFCT,A020,,"gehun, gehu, wheat grain, wheat berries",
+bajra,grain,IFCT,A003,,"pearl millet, kambu, sajje, whole bajra",
+jowar,grain,IFCT,A005,,"sorghum, jonna, cholam, whole jowar",
+whole maize,grain,IFCT,A006,,"dry maize, makka dana, dried corn",
+field beans,legume,IFCT,B007+B008+B009,,"val, vaal, dry field beans, dried val",
+horse gram,legume,IFCT,B012,,"kulthi, kulith, kollu, kulthi dal",
+whole masoor,legume,IFCT,B014+B015,,"sabut masoor, brown lentils, kali masoor, whole lentils",
+moth beans,legume,IFCT,B016,,"matki, moth, moth dal",
+dry peas,legume,IFCT,B017,,"sukhi matar, safed matar, dried peas, white peas, vatana dry",
+whole toor,legume,IFCT,B022,,"sabut arhar, whole pigeon peas, sabut toor",
+rice beans,legume,IFCT,B023,,ricebean,
+agathi leaves,leafy,IFCT,C001,,"agasthi, agathi keerai",
+amaranth leaves,leafy,IFCT,C002+C003+C004,,"chaulai, chaulai saag, lal saag, lal math, rajgira leaves, thotakura, dantu",
+malabar spinach,leafy,IFCT,C007,,"poi saag, basella, pui shak, mayalu, bachali",
+bathua,leafy,IFCT,C008,,"bathua leaves, bathua saag",
+beet greens,leafy,IFCT,C009,,"beetroot leaves, chukandar saag",
+betel leaves,leafy,IFCT,C010+C011,,"paan, paan patta, vetrilai, paan leaves",
+brussels sprouts,veg,IFCT,C012,,choti gobi,
+chinese cabbage,leafy,IFCT,C013,,napa cabbage,
+collard greens,leafy,IFCT,C014,,"haak, haakh",
+red cabbage,veg,IFCT,C016,,"purple cabbage, lal patta gobi",
+cauliflower leaves,leafy,IFCT,C017,,gobi patta,
+colocasia leaves,leafy,IFCT,C018,,"arbi patta, arvi leaves, patra leaves, taro leaves, alu leaves, alu vadi leaves",
+drumstick leaves,leafy,IFCT,C019,,"moringa leaves, moringa, sahjan patta, murungai keerai, munagaku",
+garden cress leaves,leafy,IFCT,C021,,"halim leaves, aliv leaves",
+gongura,leafy,IFCT,C022+C023,,"ambadi, ambada, pitwa, sorrel leaves, roselle leaves, pulicha keerai",
+pak choi,leafy,IFCT,C027,,"bok choy, pak choy",
+parsley,herb,IFCT,C028,,ajmod leaves,
+pumpkin leaves,leafy,IFCT,C030,,"kumhra saag, kaddu patta",
+radish leaves,leafy,IFCT,C031,,"mooli patta, mooli saag, muli saag",
+tamarind leaves,leafy,IFCT,C034,,"imli patta, chintachiguru",
+ash gourd,veg,IFCT,D001,,"petha, safed petha, winter melon, kohla, boodida gummadikaya, white pumpkin",
+bamboo shoots,veg,IFCT,D002,,"bans, baans, bamboo shoot, khorisa",
+broad beans,veg,IFCT,D032,,"bakla, fava beans, papdi",
+yellow bell pepper,veg,IFCT,D035,,"yellow capsicum, peeli shimla mirch",
+celery,veg,IFCT,D037,,"ajmud, celery stalk",
+chayote,veg,IFCT,D038,,"chow chow, chow chow marrow, chocho, seemai kathirikai, squash",
+cluster beans,veg,IFCT,D039,,"gavar, gawar, guar, gawar phali, guar phali, kothavarangai, gavar phali",
+colocasia stem,veg,IFCT,D040+D041,,"arbi dandi, arvi ki dandi",
+baby corn,veg,IFCT,D042,,babycorn,
+flat green beans,veg,IFCT,D047+D048,,"sem, sem phali, sem ki phali, avarakkai, chikkudukaya, hyacinth beans",
+jackfruit seeds,veg,IFCT,D052,,"kathal beej, kathal ke beej",
+kohlrabi,veg,IFCT,D053,,"knol khol, ganth gobi, gaanth gobi, navalkol",
+raw papaya,veg,IFCT,D059,,"kachcha papita, green papaya, kacha papita",
+pointed gourd,veg,IFCT,D060,,"parwal, parval, parwar, potol, patal",
+banana flower,veg,IFCT,D062,,"kele ka phool, mocha, vazhaipoo",
+banana stem,veg,IFCT,D064,,"kele ka tana, vazhaithandu, thor",
+tender toor,veg,IFCT,D067,,"green toor, tuvar lilva, hari arhar, toor lilva, fresh pigeon peas",
+smooth gourd,veg,IFCT,D069,,"gilki, nenua, sponge gourd, ghia tori",
+snake gourd,veg,IFCT,D070+D071+D072,,"chichinda, chachinda, padwal, pudalangai, potlakaya",
+tinda,veg,IFCT,D073,,"round gourd, indian squash, apple gourd, tinday",
+green tomato,veg,IFCT,D074,,"kachcha tamatar, hara tamatar, raw tomato",
+zucchini,veg,IFCT,D077+D078,,"courgette, tori zucchini",
+apricot dried,fruit,IFCT,E005,,"khubani, khumani, dried apricot, dried apricots, jardalu",
+avocado,fruit,IFCT,E007,,"makhanphal, butter fruit",
+bael,fruit,IFCT,E008,,"bel, bel fruit, bilva",
+blackberry,fruit,IFCT,E013,,blackberries,
+cherries,fruit,IFCT,E014,,cherry,
+black currants,fruit,IFCT,E015,,"munakka, munakka raisins, zante currants",
+custard apple,fruit,IFCT,E016,,"sharifa, seetaphal, sitafal, seethapazham",
+dry dates,fruit,IFCT,E017+E018,,"chhuara, chuara, kharik, chuhara",
+fig,fruit,IFCT,E020,,"anjeer, figs, fresh anjeer",
+amla,fruit,IFCT,E021,,"gooseberry, indian gooseberry, nellikai, usirikaya, awla",
+ripe jackfruit,fruit,IFCT,E030,,"pakka kathal, jackfruit ripe",
+jamun,fruit,IFCT,E031,,"jambu, java plum",
+karonda,fruit,IFCT,E032,,karvanda,
+sweet lime,fruit,IFCT,E034,,"mosambi, mausambi, musambi",
+litchi,fruit,IFCT,E035,,"lychee, lichi",
+mangosteen,fruit,IFCT,E043,,mangustan,
+manila tamarind,fruit,IFCT,E044,,"jungle jalebi, jangal jalebi, ganga imli",
+muskmelon,fruit,IFCT,E045+E046,,"kharbuja, kharbooja, cantaloupe, musk melon",
+ice apple,fruit,IFCT,E048,,"tadgola, nungu, taal fruit, munjal",
+peach,fruit,IFCT,E050,,"aroo, aadoo",
+pear,fruit,IFCT,E051,,"nashpati, naspati",
+phalsa,fruit,IFCT,E052,,falsa,
+plum,fruit,IFCT,E054,,"aloo bukhara, alubukhara, aaloo bukhara",
+pomelo,fruit,IFCT,E056,,"chakotra, pummelo",
+black raisins,fruit,IFCT,E057,,"kali kishmish, kali draksh",
+rambutan,fruit,IFCT,E059,,,
+chikoo,fruit,IFCT,E060,,"chiku, cheeku, sapota, sapodilla",
+soursop,fruit,IFCT,E061,,lakshman phal,
+star fruit,fruit,IFCT,E062,,"kamrakh, carambola",
+strawberry,fruit,IFCT,E063,,strawberries,
+wood apple,fruit,IFCT,E067,,"kaith, kavath, vilam pazham",
+ber,fruit,IFCT,E068,,"jujube, indian jujube, bor",
+lotus root,veg,IFCT,F005,,"kamal kakdi, kamal kakri, nadru, bhee",
+tapioca,veg,IFCT,F015,,"cassava, kappa, kuchi kizhangu, simla aloo",
+water chestnut,veg,IFCT,F016,,"singhara, singoda",
+purple yam,veg,IFCT,F018,,"kand, ratalu yam, white yam",
+mango ginger,veg,IFCT,G015,,"aam haldi, amba haldi",
+long pepper,spice,IFCT,G030,,"pippali, pipli, peepli",
+garden cress seeds,nut,IFCT,H008,,"halim, aliv, halim seeds, aliv seeds, asaliya",
+black sesame seeds,nut,IFCT,H009,,"kala til, black til, black sesame",
+niger seeds,nut,IFCT,H015+H016,,"ramtil, karale, khurasani, gurellu",
+pine nuts,nut,IFCT,H017,,"chilgoza, pine seeds",
+safflower seeds,nut,IFCT,H019,,kardi seeds,
+sunflower seeds,nut,IFCT,H020,,"surajmukhi beej, surajmukhi ke beej",
+sugarcane juice,liquid,IFCT,I002,,ganne ka ras,CUP=240;TBSP=15;ML=1;GLASS=240
+shiitake mushroom,veg,IFCT,J003,,"shiitake, shiitake mushrooms",
+dried oyster mushroom,veg,IFCT,J004,,"dhingri dried, dried oyster mushrooms",
+coconut water,liquid,IFCT,K002,,"nariyal pani, nariyal ka pani, elaneer, tender coconut water",CUP=240;TBSP=15;ML=1;GLASS=240
+buffalo milk,dairy,IFCT,L001,,"bhains ka doodh, bhains ka dudh",CUP=244;TBSP=15;TSP=5;ML=1.03;GLASS=250
+egg yolk,egg,IFCT,M003,,"anda zardi, ande ki zardi, egg yolks",PIECE=17
+boiled egg,egg,IFCT,M004,,"ubla anda, ubla hua anda, boiled eggs, hard boiled egg",PIECE=50
+duck egg,egg,IFCT,M012,,batakh ka anda,PIECE=70
+quail egg,egg,IFCT,M014,,"bater ka anda, quail eggs",PIECE=9
+chicken liver,meat,IFCT,N005,,"murge ki kaleji, chicken kaleji",
+chicken gizzard,meat,IFCT,N006,,"pathri, chicken gizzards",
+country chicken,meat,IFCT,N007+N008+N009+N010,,"desi murga, desi murgi, desi chicken, nattu kozhi, natu kodi",
+duck meat,meat,IFCT,N011,,"duck, batakh",
+quail,meat,IFCT,N015,,"bater, quail meat",
+turkey,meat,IFCT,N016+N017+N018+N019,,turkey meat,
+goat liver,meat,IFCT,O008,,"kaleji, mutton kaleji, mutton liver, liver",
+goat kidney,meat,IFCT,O011,,"gurda, gurde, mutton gurda",
+goat brain,meat,IFCT,O004,,"bheja, mutton bheja",
+lamb,meat,IFCT,O014+O015+O016,,"sheep meat, bhed ka gosht",
+beef,meat,IFCT,O025+O026+O027,,bada gosht,
+pork,meat,IFCT,O048+O049+O050,,"suar ka gosht, pork meat",
+rohu,fish,IFCT,S006,,"rui, rohu fish, rui machh",
+catla,fish,IFCT,S002,,"katla, catla fish, katla fish",
+hilsa,fish,IFCT,P017,,"ilish, hilsa fish, elish, pulasa",
+surmai,fish,IFCT,P087,,"seer fish, king fish, kingfish, vanjaram, king mackerel",
+bhetki,fish,IFCT,P005,,"barramundi, betki, bhetki fish, asian sea bass",
+bombay duck,fish,IFCT,P007,,"bombil, bombay duck fish",
+pearl spot,fish,IFCT,P026,,karimeen,
+red snapper,fish,IFCT,P065,,"rane, snapper",
+tilapia,fish,IFCT,P083,,tilapia fish,
+pangas,fish,IFCT,S005,,"basa, pangasius, basa fish",
+catfish,fish,IFCT,S001,,"singhara fish, magur, singhi",
+mullet,fish,IFCT,P039,,mullet fish,
+anchovy,fish,IFCT,P003,,"nethili, natholi",
+shark,fish,IFCT,P072,,"sura, shark fish",
+crab,fish,IFCT,S007+Q001+Q005,,"kekda, nandu",
+lobster,fish,IFCT,Q003+Q004,,lobsters,
+squid,fish,IFCT,R004+R006+R007,,"calamari, koonthal",
+clams,fish,IFCT,R001+R002,,"clam, sippi, tisrya, mussels",
+octopus,fish,IFCT,R003,,,
+corn oil,fat,IFCT,T002,,makai ka tel,TBSP=13.6;TSP=4.5;ML=0.92
+palm oil,fat,IFCT,T007,,"palmolein, palm olein",TBSP=13.6;TSP=4.5;ML=0.92
+rice bran oil,fat,IFCT,T008,,ricebran oil,TBSP=13.6;TSP=4.5;ML=0.92
+safflower oil,fat,IFCT,T009,,"kardi oil, kusum ka tel",TBSP=13.6;TSP=4.5;ML=0.92
+soybean oil,fat,IFCT,T011,,"soya oil, soyabean oil, soya bean oil",TBSP=13.6;TSP=4.5;ML=0.92
+cottonseed oil,fat,IFCT,T003,,"kapasia tel, kapas ka tel, binola tel",TBSP=13.6;TSP=4.5;ML=0.92
+samosa,dish,COFID,15-305,,"vegetable samosa, aloo samosa",
+meat samosa,dish,COFID,19-326,,"keema samosa, chicken samosa, mutton samosa",
+poori,dish,COFID,11-911,,"puri, puris, pooris",
+pakora,dish,COFID,15-620,,"bhajiya, pakoda, bhajia, pakode, vegetable pakora",
+onion pakora,dish,COFID,15-828,,"kanda bhaji, pyaz pakora, onion bhaji, kanda bhajiya",
+potato pakora,dish,COFID,15-831,,"aloo pakora, aloo bhajiya",
+cauliflower pakora,dish,COFID,15-827,,gobi pakora,
+spinach pakora,dish,COFID,15-832,,palak pakora,
+gulab jamun,dish,COFID,11-1083,,gulab jamuns,
+naan,dish,USDA,171845,,"plain naan, nan",
+vegetable spring roll,dish,USDA,172105,,"veg spring roll, spring roll",
+hamburger,dish,COFID,19-544,,,
+cheeseburger,dish,COFID,19-545,,,
+chicken burger,dish,COFID,19-315,,,
+potato chips,dish,USDA,169677,,"potato wafers, aloo chips",
+french fries,dish,COFID,13-555,,"finger chips",
+namkeen,dish,COFID,17-764,,"bombay mix, mixture, chivda namkeen",
+sev,dish,COFID,17-836,,"ganthia, bhujia",
+boiled noodles,dish,COFID,11-724,,plain noodles,
+fried noodles,dish,COFID,11-1096,,"hakka noodles, chowmein, chow mein",
+mayonnaise,dish,COFID,17-654,,mayo,
+tomato soup,dish,COFID,17-636,,tamatar soup,
+lentil soup,dish,COFID,17-808,,dal soup,
+vegetable soup,dish,COFID,17-684,,mixed vegetable soup,
+minestrone soup,dish,COFID,17-810,,,
+cream of chicken soup,dish,COFID,17-695,,,
+cream of mushroom soup,dish,COFID,17-713,,mushroom soup,
+french onion soup,dish,COFID,17-794,,onion soup,

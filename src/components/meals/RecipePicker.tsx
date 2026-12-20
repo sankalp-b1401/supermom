@@ -4,7 +4,7 @@ import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'reac
 
 import { Dish } from '@/components/recipes/Dish';
 import { Button, Input, Sheet, Skeleton, Text } from '@/components/ui';
-import { caloriesPerServing, loadAllPages, loadFirstPage, matches, NO_FILTER, useRecipeBook, type Recipe } from '@/lib/recipes';
+import { kcalText, loadAllPages, loadFirstPage, matches, NO_FILTER, useRecipeBook, type Recipe } from '@/lib/recipes';
 import { colors, radii } from '@/theme/tokens';
 
 /** Picks a recipe from the book, to log it. */
@@ -76,7 +76,7 @@ function Picker({ onPick }: { onPick: (r: Recipe) => void }) {
               {item.title}
             </Text>
             <Text variant="small" color="muted">
-              {item.nutrition?.perServing ? `${Math.round(caloriesPerServing(item))} kcal` : 'No nutrition yet'}
+              {kcalText(item) ?? 'No nutrition yet'}
             </Text>
           </Pressable>
         )}

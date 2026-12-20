@@ -264,11 +264,11 @@ function Entry({ log, last, onPress }: { log: MealLog; last: boolean; onPress: (
   const what = items
     .map((i) => (i.kind === 'RECIPE' || items.length === 1 ? `${i.name} · ${amountLabel(i)}` : `${amountLabel(i)} ${i.name}`))
     .join(', ');
-  const kcal = Math.round(logNutrients(log).calories ?? 0);
+  const kcal = logNutrients(log).calories; // blank when no source has values for the food
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${MEAL_LABEL[meal]}: ${what}, ${kcal} kilocalories`}
+      accessibilityLabel={`${MEAL_LABEL[meal]}: ${what}, ${kcal == null ? 'no nutrition data' : `${Math.round(kcal)} kilocalories`}`}
       accessibilityHint="Opens this meal to change or delete it"
       onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && { opacity: 0.6 }]}
@@ -287,7 +287,7 @@ function Entry({ log, last, onPress }: { log: MealLog; last: boolean; onPress: (
           {what}
         </Text>
       </View>
-      <Text variant="bodyStrong">{kcal.toLocaleString('en-IN')}</Text>
+      <Text variant="bodyStrong">{kcal == null ? '–' : Math.round(kcal).toLocaleString('en-IN')}</Text>
       <ChevronRight size={19} strokeWidth={ICON_STROKE} color={colors.maroon} />
     </Pressable>
   );

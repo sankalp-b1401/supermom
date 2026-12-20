@@ -50,7 +50,7 @@ import {
 } from '@/lib/imports';
 import { deleteRecipePhoto, pickRecipePhoto, uploadRecipePhoto } from '@/lib/recipe-photos';
 import {
-  caloriesPerServing,
+  kcalText,
   deleteRecipe,
   fetchRecipe,
   formatMinutes,
@@ -884,7 +884,7 @@ export default function ImportRecipeScreen() {
               {[
                 formatMinutes(totalTime(recipe)),
                 `${recipe.servings} serving${recipe.servings === 1 ? '' : 's'}`,
-                recipe.nutrition?.perServing && `${Math.round(caloriesPerServing(recipe))} kcal`,
+                kcalText(recipe),
               ]
                 .filter(Boolean)
                 .join(' · ')}

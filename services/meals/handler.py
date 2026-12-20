@@ -63,5 +63,6 @@ def handler(event, _context):
     log.info(json.dumps({"ms": int((time.time() - t0) * 1000), "items": len(out["items"]), "usedAi": out["usedAi"],
                          "aiUsage": getattr(client, "usage", None)}))
     for i in out["items"]:
-        i["nutrition"]["micros"] = json.dumps(i["nutrition"]["micros"])  # AWSJSON
+        if i["nutrition"]:
+            i["nutrition"]["micros"] = json.dumps(i["nutrition"]["micros"])  # AWSJSON
     return {"items": out["items"], "mealType": out["mealType"], "daysAgo": out["daysAgo"]}

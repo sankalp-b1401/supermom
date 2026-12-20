@@ -7,18 +7,32 @@ them into about 500 common ingredients plus Indian staples, with Hindi and regio
 
 | Dataset | File in `raw/` | Licence | Credit line for the README |
 |---|---|---|---|
+| **Indian Food Composition Tables (IFCT) 2017**, ICMR-NIN (528 Indian foods, plus 14 oils) | `ifct/compositions.csv` (1.2 MB) + `ifct/IFCT2017.pdf` (the book, 12 MB) | **Copyright NIN.** The book encourages use of the data with acknowledgement, but storing it electronically "for creating a product" needs NIN's written permission: get it before any real release | "Longvah T, Ananthan R, Bhaskarachary K, Venkaiah K. Indian Food Composition Tables 2017. National Institute of Nutrition (ICMR), Hyderabad." Digital copy: github.com/nodef/ifct2017 |
 | USDA FoodData Central: **SR Legacy** (Apr 2018, final release, 7,793 foods) | `usda/FoodData_Central_sr_legacy_food_csv_2018-04.zip` (5.8 MB) | Public domain, published under **CC0 1.0** | "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, SR Legacy (2018). fdc.nal.usda.gov" |
 | USDA FoodData Central: **Foundation Foods** (29 Oct 2026, 424 foods) | `usda/FoodData_Central_foundation_food_json_2026-10-29.zip` (0.7 MB) | Public domain, **CC0 1.0** | "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, Foundation Foods (Oct 2026). fdc.nal.usda.gov" |
 | UK **McCance and Widdowson's Composition of Foods Integrated Dataset (CoFID) 2021** (2,887 foods) | `cofid/McCance_Widdowsons_CoFID_2021.xlsx` (4.4 MB) + `cofid/CoFID_2021_user_guide.pdf` | **Open Government Licence v3.0** (reuse allowed, attribution required) | "Contains public sector information licensed under the Open Government Licence v3.0. Public Health England, McCance and Widdowson's The Composition of Foods Integrated Dataset 2021." |
 | **Indian Nutrient Databank (INDB)**, Anuvaad Solutions, release 2024.11 (1,014 Indian dishes, cooked as eaten) | `indb/Anuvaad_INDB_2024.11.xlsx` (1.0 MB) | **No licence stated** (see below). Anuvaad calls it "an open-access database"; site footer "© 2021 Anuvaad Solutions". | "Indian Nutrient Databank (INDB), Anuvaad Solutions, www.anuvaad.org.in. Vijayakumar A, Dubasi HB, Awasthi A, Jaacks LM. Development of an Indian Food Composition Database. Current Developments in Nutrition. 2024." |
 
-The first three allow us to copy the values into our own table, ship them in a public repo and use them in the app,
+USDA and CoFID allow us to copy the values into our own table, ship them in a public repo and use them in the app,
 as long as the credits above appear in the README (a hackathon rule as well). INDB is in use by decision
 (17 Dec 2026) even though its licence is unclear; see the next section.
 
+### Which source a value comes from
+
+1. **IFCT**, the first choice for raw Indian ingredients.
+2. **USDA, then CoFID**, for foods IFCT lacks, and for nutrients it doesn't measure in a food it has (the `fallback`
+   column of `ingredients.csv`): vitamin B12, vitamin D.
+3. **INDB**, for cooked dishes only. Dishes whose numbers can't be right (the whole pan of frying oil counted) are blank;
+   CoFID or USDA covers the common ones.
+4. **Nothing.** A value no source has is null. The AI never supplies or estimates a nutrition value.
+
+The digital copy of IFCT was checked against the printed book for the nutrients we use. Paneer was wrong and is corrected in
+`services/nutrition/seed/sources.py`. Chicken stays on USDA: IFCT's skinless cuts are oddly fatty, and its chicken leg is
+printed with twice the energy its protein and fat give. Carbohydrate includes fibre in every ingredient source.
+
 ### INDB: what it is for, and its licence caveat
 
-**What it adds.** The other three are mostly *ingredients*. INDB is 1,014 *dishes* as Indians cook them
+**What it adds.** The others are mostly *ingredients*. INDB is 1,014 *dishes* as Indians cook them
 (sarson ka saag, makki ki roti, gajar ka halwa, poha, besan chilla, rajma curry, 30 paneer dishes…), with
 about 40 nutrients per 100 g plus a typical serving size (`servings_unit`, `unit_serving_*` columns), in one
 sheet. Uses:
@@ -48,14 +62,12 @@ black gram (urad) and mung dahl raw and boiled, soya, mustard leaves, `Saag, hom
 `Curry, bhindi subji` and more. USDA SR Legacy fills some gaps under other names: besan = `Chickpea flour (besan)`,
 toor dal = `Pigeon peas (red gram), mature seeds, raw`, makki atta = `Cornmeal, whole-grain, yellow`,
 ghee ≈ `Butter oil, anhydrous`. These go in the alias table. **Missing as ingredients from all of them: jaggery and poha
-(flattened rice)** (INDB has poha only as a cooked dish). Add those two by hand from the label of a common Indian brand, marked `source: label`, or
-let the LLM fallback estimate them with low confidence.
+(flattened rice)** (INDB has poha only as a cooked dish). IFCT has both.
 
 ## Datasets we checked and are **not** using
 
 | Dataset | Why not |
 |---|---|
-| **ICMR-NIN Indian Food Composition Tables (IFCT) 2017** | The best Indian source, but it is a copyrighted publication of the National Institute of Nutrition. The data has to be requested from NIN and there is no open licence for redistribution. Not safe to put in a public repo. |
 | Open Food Facts (ODbL) | Packaged products only, not raw ingredients; ODbL share-alike would also apply to our derived table. |
 
 ## Not committed to git

@@ -23,10 +23,8 @@ def ai(*items, **more):
     return FakeLlm(default={"items": list(items), **more})
 
 
-def food(name, grams, kcal=120, qty=1, unit="KATORI", lookup=None, **per):
-    return {"name": name, "food": lookup or name, "quantity": qty, "unit": unit, "grams": grams,
-            "per100g": {"calories": kcal, "proteinG": 6, "carbsG": 15, "fatG": 4, "fiberG": 3, "vitC_mg": 2,
-                        "iron_mg": 1.5, "calcium_mg": 30, **per}}
+def food(name, grams, qty=1, unit="KATORI", lookup=None):
+    return {"name": name, "food": lookup or name, "quantity": qty, "unit": unit, "grams": grams}
 
 
 class NoAi:
@@ -42,21 +40,32 @@ def test_foods_with_known_weights_need_no_ai(index):
 
 
 def test_cooked_food_is_never_read_as_the_raw_ingredient(index):
-    """The table's "rajma" is the dry bean (337 kcal / 100 g); on a plate it is the curry."""
-    out = quick.parse("1 katori rajma", index, ai(food("Rajma", 160, 125, lookup="rajma")))
-    assert out["usedAi"] and out["items"][0]["nutrition"]["calories"] == 200
+    """The table's "rajma" is the dry bean; on a plate it is the curry."""
+    curry = index.names["kidney bean curry"][0]["per100g"]["calories"]
+    out = quick.parse("1 katori rajma", index, ai(food("Rajma", 160, lookup="kidney bean curry")))
+    assert out["usedAi"] and out["items"][0]["nutrition"]["calories"] == round(curry * 1.6)
+    assert quick.parse("1 katori rajma", index, ai(food("Rajma", 160, lookup="rajma")))["items"][0]["nutrition"] is None
+
+
+def test_the_ai_never_supplies_a_nutrition_value(index):
+    """Numbers it sends anyway are ignored; a food the table lacks, or has no values for, stays blank."""
+    sneaky = {**food("Maggi", 200, lookup="maggi masala noodles"), "per100g": {"calories": 400, "proteinG": 9}}
+    out = quick.parse("maggi, dal", index, ai(sneaky, food("Poori", 50, lookup="poori (dish)"),
+                                               food("Boiled egg", 999, qty=2, unit="PIECE", lookup="boiled egg")))
+    assert [i["nutrition"] and i["nutrition"]["calories"] for i in out["items"]] == [None, None, 148]
+    assert "per100g" not in json.dumps(quick.SCHEMA) and "kidney bean curry" in quick._system(index)
 
 
 def test_known_foods_keep_the_tables_numbers_inside_an_ai_answer(index):
     out = quick.parse("dal, 1 katori dahi", index,
-                      ai(food("Dal", 150), food("Dahi", 999, 400, lookup="curd"), meal="LUNCH"))
+                      ai(food("Dal", 150), food("Dahi", 999, lookup="curd"), meal="LUNCH"))
     dahi = out["items"][1]
     assert (dahi["grams"], dahi["nutrition"]["calories"]) == (150, 92)  # 61 kcal / 100 g
     assert out["mealType"] == "LUNCH"
 
 
 def test_impossible_answers_are_dropped(index):
-    bad = [food("Ghee", 10, 5000), food("Roti", 40, 200, carbsG=300), food("", 10)]
+    bad = [food("Ghee", 0), food("Roti", -5), food("", 10)]
     out = quick.parse("thali", index, ai(*bad, food("Sabzi", 150)))
     assert [i["name"] for i in out["items"]] == ["Sabzi"]
     with pytest.raises(ValueError, match=NOT_FOOD):
@@ -131,10 +140,12 @@ def test_a_recording_is_read_in_one_call(index, monkeypatch):
 def test_resolver_counts_use_and_hides_ai_errors(monkeypatch):
     monkeypatch.setattr(handler, "load_secrets", lambda: None)
     monkeypatch.setattr(handler, "count_use", lambda *a: True)
-    monkeypatch.setattr(handler.llm, "llm", lambda: ai(food("Dal", 150)))
+    monkeypatch.setattr(handler.llm, "llm", lambda: ai(food("Dal", 150, lookup="washed moong dal"), food("Maggi", 100)))
     event = {"arguments": {"text": "dal"}, "identity": {"sub": "u1"}}
     out = handler.handler(event, None)
-    assert json.loads(out["items"][0]["nutrition"]["micros"])["iron_mg"] == 2.25
+    iron = FoodIndex.load().names["washed moong dal"][0]["per100g"]["iron_mg"]
+    assert json.loads(out["items"][0]["nutrition"]["micros"])["iron_mg"] == round(iron * 1.5, 2)
+    assert out["items"][1]["nutrition"] is None
 
     class Busy:
         def structured(self, *_, **__):

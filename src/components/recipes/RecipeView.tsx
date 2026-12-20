@@ -29,7 +29,8 @@ export const orderedSteps = (r: Pick<Recipe, 'steps'>) =>
 
 /** Nutrition as on food packaging: a ruled box, one row per nutrient, per serving and for all servings. */
 function NutritionLabel({ recipe, servings }: { recipe: ViewedRecipe; servings: number }) {
-  const per: Partial<NutritionFacts> = recipe.nutrition?.perServing ?? { calories: caloriesPerServing(recipe) };
+  const per: Partial<NutritionFacts> = recipe.nutrition?.perServing ?? {};
+  const missing = (recipe.nutrition?.unmatched ?? []).filter(Boolean);
   const rows: { label: string; key: keyof NutritionFacts; unit: string; sub?: boolean }[] = [
     { label: 'Energy', key: 'calories', unit: 'kcal' },
     { label: 'Protein', key: 'proteinG', unit: 'g' },
@@ -73,9 +74,11 @@ function NutritionLabel({ recipe, servings }: { recipe: ViewedRecipe; servings: 
           {row([r.label, fmt(per[r.key], r.unit), fmt(per[r.key], r.unit, servings)], i === 0, r.sub)}
         </View>
       ))}
-      {!recipe.nutrition?.perServing && (
+      {(!recipe.nutrition?.perServing || missing.length > 0) && (
         <Text variant="small" color="muted" style={{ marginTop: 6 }}>
-          Energy is an estimate until the ingredients have been worked out.
+          {recipe.nutrition?.perServing
+            ? `Not counted: ${missing.join(', ')}.`
+            : "The ingredients haven't been worked out yet."}
         </Text>
       )}
     </View>
@@ -125,10 +128,11 @@ export function RecipeView({
   const bar = insets.top + BAR;
   const steps = orderedSteps(recipe);
   const time = formatMinutes(totalTime(recipe));
+  const kcal = caloriesPerServing(recipe);
   const facts = [
     { value: time ?? '–', label: 'Total time' },
     { value: String(servings), label: servings === 1 ? 'Serving' : 'Servings' },
-    { value: String(Math.round(caloriesPerServing(recipe))), label: 'kcal each' },
+    { value: kcal == null ? '–' : String(Math.round(kcal)), label: 'kcal each' },
   ];
   const kind = [recipe.course?.find(Boolean), recipe.cuisine].filter(Boolean).join(' · ');
   const url = recipe.source?.url;

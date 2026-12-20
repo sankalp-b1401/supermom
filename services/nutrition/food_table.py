@@ -30,7 +30,7 @@ def to_item(f: dict, now: str) -> dict:
         "id": f["id"],
         "__typename": "FoodItem",
         "canonicalName": f["canonicalName"],
-        "aliases": f.get("aliases") or [],
+        "aliases": [*(f.get("aliases") or []), *(f.get("localNames") or [])],
         "per100g": per100g,
         "householdMeasures": json.dumps(f.get("householdMeasures") or {}),
         "dietFlags": f.get("dietFlags") or [],

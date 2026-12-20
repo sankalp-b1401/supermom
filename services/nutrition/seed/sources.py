@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import functools
 import math
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -113,6 +114,8 @@ def cofid() -> dict[str, dict]:
         nsp = p.pop("_nsp", None)
         if "fiberG" not in p and nsp is not None:
             p["fiberG"] = round(nsp * 1.33, 2)  # AOAC ≈ 1.33 × NSP (CoFID user guide)
+        if p.get("carbsG") is not None:  # CoFID lists available carbohydrate; count fibre in, as USDA does
+            p["carbsG"] = round(p["carbsG"] + (p.get("fiberG") or 0), 2)
     return foods
 
 
@@ -148,4 +151,57 @@ def indb() -> dict[str, dict]:
         if unit and grams and per.get("calories"):
             food["portions"].append((str(unit).lower(), round(grams / per["calories"] * 100, 1)))
         foods[str(code)] = food
+    return foods
+
+
+# IFCT columns → our keys, with what turns their grams into our units.
+IFCT_COLS = {
+    "protcnt": ("proteinG", 1), "fatce": ("fatG", 1), "fsugar": ("sugarG", 1), "fibtg": ("fiberG", 1),
+    "na": ("sodiumMg", 1e3), "vitc": ("vitC_mg", 1e3), "folsum": ("folate_mcg", 1e6), "fe": ("iron_mg", 1e3),
+    "ca": ("calcium_mg", 1e3), "k": ("potassium_mg", 1e3), "mg": ("magnesium_mg", 1e3), "zn": ("zinc_mg", 1e3),
+}
+# An empty cell means "below detection" (0), except in a table the food's group was left out of: there it is unknown.
+# Groups are the first letter of the code: L milk, M egg, N poultry, O meat, P–S fish and shellfish.
+IFCT_NOT_MEASURED = {"vitC_mg": "MNOPQRS", "folate_mcg": "OPQRS", "vitA_mcg": "L"}
+# Where the digital copy differs from NIN's printed book (Table 1), the book wins.
+IFCT_FIXES = {"L003": {"fatce": 24.78, "choavldf": 2.41, "enerc": 1278}}
+KJ = 4.184
+
+
+def local_names(text: str) -> dict[str, list[str]]:
+    """"H. Bhindi; E. Okra, Okro" → {"H": ["bhindi"], "E": ["okra", "okro"]}."""
+    out: dict[str, list[str]] = {}
+    for part in text.split(";"):
+        m = re.match(r"\s*((?:[A-Z][a-z]*\.,?\s*)+)(.*)", part)
+        if not m:
+            continue
+        names = [re.sub(r"\s+", " ", re.sub(r"[^a-z0-9 ]+", " ", n.lower())).strip()
+                 for n in re.split(r"[,/]", re.sub(r"\([^)]*\)", " ", m.group(2)))]
+        for lang in re.findall(r"[A-Z][a-z]*", m.group(1)):
+            out.setdefault(lang, []).extend(n for n in names if len(n) > 2)
+    return out
+
+
+@functools.cache
+def ifct() -> dict[str, dict]:
+    """Indian Food Composition Tables 2017, per 100 g edible portion. No vitamin B12; its vitamin D is left out (plant
+    foods carry implausibly high values). Carbohydrate is available carbohydrate plus fibre, as USDA counts it."""
+    foods: dict[str, dict] = {}
+    with open(RAW / "ifct" / "compositions.csv", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            code = r["code"]
+            v = {k: _num(r[k]) or 0.0 for k in [*IFCT_COLS, "choavldf", "enerc", "retol", "cartb", "carta", "crypxb"]}
+            v.update(IFCT_FIXES.get(code, {}))
+            if code[0] == "T":  # oils: the book lists only their fat
+                per = {"calories": v["fatce"] * 37 / KJ, "fatG": v["fatce"], "proteinG": 0.0, "carbsG": 0.0,
+                       "fiberG": 0.0, "sugarG": 0.0}
+            else:
+                per = {key: v[col] * scale for col, (key, scale) in IFCT_COLS.items()}
+                per["calories"] = v["enerc"] / KJ
+                per["carbsG"] = v["choavldf"] + v["fibtg"]
+                per["vitA_mcg"] = (v["retol"] + v["cartb"] / 12 + (v["carta"] + v["crypxb"]) / 24) * 1e6  # RAE
+                for key, groups in IFCT_NOT_MEASURED.items():
+                    if code[0] in groups:
+                        per.pop(key, None)
+            foods[code] = {"name": r["name"], "per100g": per, "portions": [], "local": local_names(r["lang"])}
     return foods
