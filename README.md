@@ -5,6 +5,8 @@
 **Home food, wherever you are this winter.** Supermom is an Android app that keeps your family's recipes, helps you cook them
 in the kitchen you actually have, and tells you what your meals are doing for you. Built for Winter Hacks 2026.
 
+<p align="center"><img src=".github/images/home.png" alt="The Supermom home screen: today's pick, four ways to save a recipe, meals so far today and the winter kitchen card" width="300"></p>
+
 ## Who it's for
 
 - **Students away from home**, who miss their mother's cooking and have one induction cooktop.
