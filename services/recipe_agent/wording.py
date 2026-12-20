@@ -5,6 +5,7 @@ step's own words, and the language the recipe is written in (the one it came in)
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from services.nutrition.parse import UNICODE_FRACTIONS, WORD_NUMBERS, parse_line
 
@@ -49,6 +50,10 @@ _DIGITS = rf"(?:\d+(?:\.\d+)?[{UNI}]?|[{UNI}])"
 _ONE = (rf"(?:(?:\b(?:{'|'.join(_PLUS)})\s+)?(?:{_DIGITS}|\b(?:{_W})\b)(?:\s+(?:{'|'.join(_TIMES)})\b"
         rf"(?:\s+(?:and\s+)?(?:{_W})\b)?|[\s-](?:one|two|three|four|five|six|seven|eight|nine)\b)?|\b(?:sau|hazaar)\b)")
 _AMOUNT = rf"(?:(?P<low>{_ONE})(?P<to>\s*(?:-|–|to|se|or|ya)\s*|\s+))?(?P<n>{_ONE})(?:\s+an?)?"
+
+
+_DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
+_ANY_NUMBER = re.compile(_ONE, re.I)
 
 
 def number(text: str) -> float | None:
@@ -163,7 +168,23 @@ def fraction_text(q: float) -> str:
 
 
 def tidy(text: str) -> str:
-    return units(fractions(text))
+    return units(fractions((text or "").translate(_DEVANAGARI_DIGITS)))
+
+
+@lru_cache(maxsize=256)
+def numbers(text: str) -> frozenset[float]:
+    """Every number a text gives, in digits or words: "dhai sau gram, 5-7 minute" → 250, 5, 7."""
+    out = {v for t in (tidy(text), text or "") for m in _ANY_NUMBER.finditer(t) if (v := number(m.group(0)))}
+    low = (text or "").lower()
+    out |= {v for word, v in (("couple", 2), ("few", 3), ("dozen", 12), ("darjan", 12)) if word in low}
+    if re.search(r"\bpaa?v\b|पाव", low):
+        out |= {250 * v for v in (1, *out)}
+    return frozenset(out)
+
+
+def from_source(v: float, given: set[float]) -> bool:
+    """Whether a number is one of those given, also in the next unit (1½ hours and 90 minutes, ½ kg and 500 g)."""
+    return v == 1 or any(abs(v - g * k) <= 0.01 * v for g in given for k in (1, 60, 1 / 60, 1000, 1 / 1000))
 
 
 def amount_in(raw: str) -> tuple[float | None, str | None, bool]:
@@ -227,10 +248,27 @@ def is_hinglish(text: str, share: float = 0.15) -> bool:
 HINDI = {"hindi", "hinglish", "urdu", "hindustani"}
 
 
+_ALSO_ENGLISH = {"do", "main", "log", "den", "hum", "par", "pe", "kal", "lo", "kar"}
+
+
+def in_english(text: str) -> bool:
+    """Whether a message to the cook is in English. Hindi food words are fine: "Which masale do you use?"."""
+    words = re.findall(r"[^\W\d_]+", text or "")
+    hindi = [w for w in _HINGLISH.findall(text or "") if w.lower() not in _ALSO_ENGLISH]
+    return not in_devanagari(text) and len(hindi) < max(1, 0.15 * len(words))
+
+
+def in_devanagari(text: str) -> bool:
+    words = re.findall(r"[ऀ-ॿ]+|[^\W\d_]+", text or "")
+    return bool(words) and sum(bool(_HINDI.search(w)) for w in words) * 2 > len(words)
+
+
 def language(words: str, named: str | None = None) -> str:
-    """The language to write the recipe in: the one it came in. `words` are the cook's or the source's own. Hindi is
-    written as Hinglish, in Latin script. `named` is what the AI called it, used only for a language these rules don't
+    """The language to write the recipe in: the one it came in. `words` are the cook's or the source's own. Hindi written in
+    its own script is Hindi; in Latin script it is Hinglish, and so is what is spoken (see `spoken_language`). `named` is what the AI called it, used only for a language these rules don't
     know ("Marathi")."""
+    if in_devanagari(words):
+        return "Hindi"
     if is_hinglish(words):
         return "Hinglish"
     name = (named or "").strip().title()
@@ -238,8 +276,20 @@ def language(words: str, named: str | None = None) -> str:
     return "English" if known else name
 
 
+def script(language: str) -> str:
+    return {"Hindi": "Hindi, in Devanagari script", "Hinglish": "Hinglish, in Latin script"}.get(language, language)
+
+
+def spoken_language(words: str, named: str | None = None) -> str:
+    """Speech has no script, so spoken Hindi is written the way people text it."""
+    said = language(words, named)
+    return "Hinglish" if said == "Hindi" else said
+
+
 def slipped(text: str, wanted: str) -> bool:
     """Whether steps were written in the other language. Too short to tell, or a language we can't check: no."""
-    if wanted not in ("Hinglish", "English") or len(re.findall(r"[^\W\d_]+", text)) < 6:
+    if wanted not in ("Hinglish", "English", "Hindi") or len(re.findall(r"[ऀ-ॿ]+|[^\W\d_]+", text)) < 6:
         return False
+    if wanted == "Hindi" or in_devanagari(text):
+        return in_devanagari(text) is not (wanted == "Hindi")
     return is_hinglish(text, 0.08 if wanted == "Hinglish" else 0.2) is not (wanted == "Hinglish")

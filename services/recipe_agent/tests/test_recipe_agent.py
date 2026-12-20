@@ -15,7 +15,7 @@ pytest.importorskip("strands")
 from services.importer import draft as drafts  # noqa: E402
 from services.importer import pipeline  # noqa: E402
 from services.importer.sources import Content, SourceError  # noqa: E402
-from services.recipe_agent import agent, reading, rules, wording  # noqa: E402
+from services.recipe_agent import agent, duplicates, reading, rules, tools, wording  # noqa: E402
 from services.recipe_agent import session as sessions  # noqa: E402
 from services.recipe_agent.session import Session  # noqa: E402
 from services.recipe_agent.tests.fakes import ScriptedModel  # noqa: E402
@@ -55,13 +55,15 @@ ASK = ("ask_cook", {"message": QUESTION, "estimates": ESTIMATES})
 
 @pytest.fixture
 def play(monkeypatch):
-    """play(script, session=…, reply=…) runs one turn with a scripted model."""
-    def go(script, s=None, reply=None, client=None, load=None, audio=None, values=None):
+    """play(script, session=…, reply=…) runs one turn with a scripted model. The last check is off unless review=True."""
+    def go(script, s=None, reply=None, client=None, load=None, audio=None, values=None, review=False):
+        monkeypatch.setattr(tools.RecipeTools, "review_first", review)
         m = ScriptedModel(script)
         monkeypatch.setattr(agent, "build_model", lambda forced=True: m)
         s = s or Session(jobId="j1", sourceType="TEXT")
+        numbers = " 250 g, 200 g, 50 g, 1 tbsp, 2, 4, 5, 8 and 10 minutes" if review else ""
         out = agent.run(s, client=client or FakeLlm(default={}), reply=reply, reply_audio=audio, values=values,
-                        load=load or (lambda: Content(text="Paneer butter masala. Fry onions…")))
+                        load=load or (lambda: Content(text="Paneer butter masala. Fry onions…" + numbers)))
         return out, m
     return go
 
@@ -125,7 +127,7 @@ def test_complete_recipe_finishes_without_questions(play):
     assert out.outcome.kind == "finish"
     assert out.session.draft["title"] == "Paneer Butter Masala"
     assert len(m.seen) == 3  # the loop stopped at finish
-    assert "update_draft" not in m.tools and "reply_invalid" not in m.tools
+    assert "leave_blank" not in m.tools and "reply_invalid" not in m.tools
 
 
 def test_finish_is_refused_while_something_is_missing_then_it_asks(play):
@@ -267,7 +269,7 @@ ENGLISH = "Heat the oil and fry the jeera, then add haldi."
 
 
 @pytest.mark.parametrize("words,named,language", [
-    (HINGLISH, "English", "Hinglish"), (ENGLISH, "Hindi", "English"), ("दाल को धो लो", "Hindi", "Hinglish"),
+    (HINGLISH, "English", "Hinglish"), (ENGLISH, "Hindi", "English"), ("दाल को धो लो", "Hindi", "Hindi"),
     ("My mummy's special paneer butter masala", None, "English"), ("Kanda barik chirun ghya", "Marathi", "Marathi")])
 def test_language_is_the_inputs(words, named, language):
     assert wording.language(words, named) == language
@@ -501,6 +503,7 @@ def test_session_round_trip():
 @pytest.fixture
 def jobs(monkeypatch, play):
     """The pipeline with the job, the saved sessions and the scripted model in memory."""
+    monkeypatch.setattr(tools.RecipeTools, "review_first", False)
     job: dict = {}
     saved: dict = {}
     monkeypatch.setenv("IMPORT_AGENT", "on")
@@ -805,7 +808,7 @@ def test_english_words_the_cook_said_stay():
 
 def test_mixed_names_are_sent_back_once(play):
     s = Session(jobId="j1", sourceType="ARTICLE")
-    page = "Peas (मटर), Onion (प्याज़), Tomato (टमाटर). मटर को कुकर में डालकर पकाये"
+    page = "Peas (मटर), Onion (प्याज़), Tomato (टमाटर). Matar ko cooker mein daalkar pakao, phir thoda garam masala daalo"
     mixed = {**FULL, "ingredients": [{"raw": f"2 cup {n}", "name": n, "quantity": 2, "unit": "CUP"} for n in
                                      ("peas", "onion", "tomato")],
              "steps": [{"text": HINGLISH, "resource": "BURNER", "handsOn": True}]}
@@ -869,5 +872,336 @@ def test_the_filled_in_form_ends_a_recipe_with_mixed_names(play):
 
 def test_a_recipe_first_told_in_the_reply_sets_the_language(play):
     s = asked({"title": "Paneer butter masala"}, ["ingredients", "steps", "servings"])
-    play([[("ask_cook", {"message": "Aur steps?"})]], s=s, reply="250 gram paneer lo, do pyaaz aur teen tamatar bhuno, phir pakao")
+    play([[("ask_cook", {"message": "And the steps?"})]], s=s, reply="250 gram paneer lo, do pyaaz aur teen tamatar bhuno, phir pakao")
     assert s.language == "Hinglish"
+
+
+# ───── spelling, unclear words and duplicates ─────
+
+WHICH = {"words": "vegetables", "question": "Which vegetables, and how much of each?"}
+PASTA = {
+    "title": "White sauce pasta", "servings": 2, "otherGaps": [], "unclear": [WHICH],
+    "ingredients": [{"raw": "200 g pasta", "name": "pasta", "quantity": 200, "unit": "G"},
+                    {"raw": "50 g butter", "name": "butter", "quantity": 50, "unit": "G"},
+                    {"raw": "1 tbsp butter", "name": "butter", "quantity": 1, "unit": "TBSP"},
+                    {"raw": "vegetables", "name": "vegetables"}],
+    "steps": [{"text": "Melt the butter and stir in the flour.", "resource": "BURNER", "handsOn": True},
+              {"text": "Add vegetables and cook for 5 minutes.", "resource": "BURNER", "handsOn": True}],
+}
+VEG = "unclear:vegetables"
+
+
+def test_a_group_nobody_spelled_out_is_one_question():
+    d, _ = rules.validate(PASTA)
+    assert [(g["id"], g["label"], g["canSkip"]) for g in rules.gaps(d)] == [(VEG, WHICH["question"], True)]
+    d["unclear"] = []  # the agent forgot: it is told, and its amount is asked at least
+    assert any("vegetables" in v for v in rules.vague(d))
+
+
+def test_vegetable_oil_is_not_the_vegetables():
+    d, _ = rules.validate({**PASTA, "ingredients": [{"raw": "vegetable oil", "name": "vegetable oil"},
+                                                    {"raw": "mixed vegetables", "name": "mixed vegetables"}]})
+    assert [g["id"] for g in rules.gaps(d)] == ["amount:vegetable-oil", VEG]
+
+
+def test_unclear_words_are_asked_first_and_alone(play):
+    out, _ = play([[("read_source", {})], [("save_draft", {**PASTA, "servings": None})],
+                   [("ask_cook", {"message": "I've put in my best guess."})]])
+    assert out.outcome.message == WHICH["question"] and out.outcome.form is None
+    assert out.outcome.quick_replies == ["Keep it as it is"]
+    assert set(out.session.asked) == {VEG}
+
+
+def test_then_amounts_are_asked_with_estimates(play):
+    named = {"ingredients": [{"raw": "carrot", "name": "carrot"}, {"raw": "corn", "name": "corn", "amountNotNeeded": "garnish"}],
+             "steps": [{"step": 2, "text": "Add the carrot and corn and cook for 5 minutes."}], "resolved": [VEG]}
+    ask = {"message": "How much of each?", "estimates": [{"id": "servings", "quantity": 2},
+           {"id": "amount:carrot", "quantity": 1, "unit": "PIECE_MEDIUM"}, {"id": "amount:corn", "quantity": 0.5, "unit": "CUP"}]}
+    out, _ = play([[("update_draft", named)], [("ask_cook", ask)]], s=asked({**PASTA, "servings": None}, [VEG]), reply="carrot, corn")
+    assert [(r["id"], r["quantity"]) for r in out.outcome.form] == [("servings", 2), ("amount:carrot", 1), ("amount:corn", 0.5)]
+
+
+def test_the_cook_names_the_vegetables(play):
+    s = asked(PASTA, [VEG])
+    out, _ = play([[("update_draft", {
+        "ingredients": [{"raw": "1 carrot, diced", "name": "carrot", "quantity": 1, "unit": "PIECE"},
+                        {"raw": "10 beans", "name": "beans", "quantity": 10, "unit": "PIECE"}],
+        "steps": [{"step": 2, "text": "Add the carrot and beans and cook for 5 minutes."}], "resolved": [VEG]})],
+        [("finish", {})]], s=s, reply="1 carrot and 10 beans")
+    assert out.outcome.kind == "finish"
+    assert [i["name"] for i in out.session.draft["ingredients"]] == ["pasta", "butter", "butter", "carrot", "beans"]
+
+
+def test_the_cook_leaves_the_vegetables_open(play):
+    out, _ = play([], s=asked(PASTA, [VEG]), values=[{"id": VEG, "blank": True}])
+    assert out.outcome.kind == "finish"
+    assert out.session.draft["ingredients"][3]["raw"] == "vegetables"
+    assert agent.final_draft(out.session)["missingFields"] == []
+
+
+def test_a_corrected_spelling_is_not_a_translation():
+    d = {"ingredients": [{"name": "oregano", "canonicalName": "oregano"}, {"name": "cumin", "canonicalName": "cumin"}]}
+    assert [p[:8] for p in rules.translated(d, "ek chammach origano aur jeera")] == ["“cumin” "]
+
+
+def line(raw, name, quantity=None, unit=None, **more):
+    return {"raw": raw, "name": name, "quantity": quantity, "unit": unit, **more}
+
+
+@pytest.mark.parametrize("a,b,total", [
+    (line("50 g butter", "butter", 50, "G"), line("1 tbsp makhan", "makhan", 1, "TBSP"), "64 g butter"),
+    (line("1 tbsp oil", "oil", 1, "TBSP"), line("1 tsp oil", "oil", 1, "TSP"), "1⅓ tbsp oil"),
+    (line("1 cup milk", "milk", 1, "CUP"), line("½ cup milk", "milk", 0.5, "CUP"), "1½ cup milk"),
+    (line("600 g atta", "atta", 600, "G"), line("½ kg atta", "atta", 0.5, "KG"), "1.1 kg atta"),
+    (line("1 onion", "onion", 1), line("2 onions", "onions", 2, "PIECE"), "3 onion"),
+])
+def test_amounts_are_added_in_code(a, b, total):
+    assert duplicates.possible([a, b]) == [[1, 2]]
+    assert duplicates.merge([a, b], 0, True)["raw"] == total
+
+
+@pytest.mark.parametrize("a,b", [
+    (line("1 tsp salt", "salt", 1, "TSP"), line("salt to taste", "salt", None, "TO_TASTE")),
+    (line("2-3 tbsp oil", "oil", 3, "TBSP"), line("1 tbsp oil", "oil", 1, "TBSP")),
+    (line("1 packet mystery mix", "mystery mix", 1, "PACKET"), line("20 g mystery mix", "mystery mix", 20, "G")),
+    (line("1 inch ginger", "ginger", 1, "INCH"), line("2 cloves garlic", "garlic", 2, "CLOVE")),
+])
+def test_amounts_that_cant_be_added_are_left(a, b):
+    assert isinstance(duplicates.merge([a, b], 0, True), str)
+
+
+OK = [{"word": w, "correct": w} for w in ("pasta", "butter")]
+
+
+def test_the_agent_must_proofread_before_it_finishes(play):
+    d = {**PASTA, "unclear": [], "ingredients": PASTA["ingredients"][:3]}
+    out, m = play([[("read_source", {})], [("save_draft", d)], [("finish", {})],
+                   [("final_check", {"spelling": OK, "merges": [{"lines": [2, 3], "how": "ADD", "keep": 2}],
+                                     "steps": [{"step": 1, "text": "Melt 50 g butter and stir in the flour."}]})],
+                   [("finish", {})]], review=True)
+    assert out.outcome.kind == "finish"
+    assert [i["raw"] for i in out.session.draft["ingredients"]] == ["200 g pasta", "64 g butter"]
+    assert out.session.draft["steps"][0]["text"] == "Melt 50 g butter and stir in the flour."
+    told = m.results()[2]
+    assert told["ok"] is False and "final_check" in told["error"] and told["possible_duplicates"] == [[2, 3]]
+
+
+def test_the_same_use_said_twice_keeps_the_line_that_fits(play):
+    d = {**PASTA, "unclear": [], "ingredients": PASTA["ingredients"][:3]}
+    out, _ = play([[("read_source", {})], [("save_draft", d)],
+                   [("final_check", {"spelling": OK, "merges": [{"lines": [2, 3], "how": "KEEP_ONE", "keep": 3}]})],
+                   [("finish", {})]], review=True)
+    assert [i["raw"] for i in out.session.draft["ingredients"]] == ["200 g pasta", "1 tbsp butter"]
+
+
+HERBS = {**PASTA, "title": "Origano pasta", "unclear": [],
+         "ingredients": [{"raw": "1 tsp origano", "name": "origano", "quantity": 1, "unit": "TSP"},
+                         {"raw": "1 tsp jorvan", "name": "jorvan", "quantity": 1, "unit": "TSP"},
+                         {"raw": "2 pyaaz", "name": "pyaaz", "quantity": 2}],
+         "steps": [{"text": "Add the origano, jorvan and pyaaz.", "resource": "NONE", "handsOn": True}]}
+READ = [{"word": "origano", "correct": "oregano"}, {"word": "jorvan", "correct": "", "question": "What is jorvan?"},
+        {"word": "pyaaz", "correct": "onion"}]
+
+
+def test_the_agents_spelling_goes_everywhere_the_word_is(play):
+    out, m = play([[("read_source", {})], [("save_draft", HERBS)], [("final_check", {"spelling": READ, "merges": []})],
+                   [("ask_cook", {"message": "One thing"})]], review=True)
+    d = out.session.draft
+    assert (d["title"], d["ingredients"][0]["raw"]) == ("Oregano pasta", "1 tsp oregano")
+    assert d["steps"][0]["text"] == "Add the oregano, jorvan and pyaaz."  # a translation isn't a correction
+    assert out.outcome.message == "What is jorvan?"
+
+
+def test_every_ingredient_has_to_be_read(play):
+    out, m = play([[("read_source", {})], [("save_draft", HERBS)], [("final_check", {"spelling": READ[2:], "merges": []})]])
+    assert "origano, jorvan" in m.results()[2]["error"]
+
+
+def test_a_checked_draft_needs_no_second_check_after_the_form(play):
+    spelling = [{"word": i["name"], "correct": i["name"]} for i in gappy()["ingredients"]]
+    out, _ = play([[("read_source", {})], [("save_draft", gappy())], [("final_check", {"spelling": spelling, "merges": []})],
+                   [ASK]], review=True)
+    assert out.outcome.kind == "ask" and out.session.reviewed
+    values = [{"id": e["id"], "quantity": e["quantity"], "unit": e.get("unit")} for e in ESTIMATES]
+    out, m = play([], s=out.session, values=values, review=True)
+    assert out.outcome.kind == "finish" and m.seen == []
+
+
+# ───── the same language, reworded, with the same facts ─────
+
+HINDI = "2 बड़े चम्मच घी गरम करें। 500 ग्राम पनीर डालें और धीमी आंच पर 10 मिनट पकाएं।"
+
+
+def test_hindi_stays_in_its_own_script(play):
+    d = {"title": "पनीर", "servings": 2, "otherGaps": [], "ingredients": [
+        {"raw": "500 ग्राम पनीर", "name": "पनीर", "canonicalName": "paneer", "quantity": 500, "unit": "G"},
+        {"raw": "2 बड़े चम्मच घी", "name": "घी", "canonicalName": "ghee", "quantity": 2, "unit": "TBSP"},
+        {"raw": "हरा धनिया", "name": "हरा धनिया", "canonicalName": "coriander leaves", "amountNotNeeded": "garnish"},
+        {"raw": "नमक", "name": "नमक", "canonicalName": "salt"}],
+         "steps": [{"text": x, "resource": "BURNER", "handsOn": True} for x in HINDI.split("। ")]}
+    out, m = play([[("read_source", {})], [("save_draft", d)], [("finish", {})]], load=lambda: Content(text=HINDI))
+    assert out.session.language == "Hindi" and "Devanagari" in m.results()[0]["write_in"] and out.outcome.kind == "finish"
+    assert m.results()[1]["problems"] == []
+    assert [i["raw"] for i in out.session.draft["ingredients"]] == ["500 g पनीर", "2 tbsp घी", "हरा धनिया (सजाने के लिए)", "नमक"]
+
+
+@pytest.mark.parametrize("text,wanted,slip", [(HINDI, "Hindi", False), (HINGLISH, "Hindi", True), (HINDI, "Hinglish", True),
+                                              (HINDI, "English", True), (HINGLISH, "Hinglish", False)])
+def test_the_script_is_part_of_the_language(text, wanted, slip):
+    assert wording.slipped(text, wanted) is slip
+
+
+def test_spoken_hindi_is_written_in_latin_script():
+    assert wording.spoken_language("दाल को धो लो", "Hindi") == "Hinglish"
+
+
+def test_a_group_in_hindi_is_one_question():
+    d, _ = rules.validate({"title": "x", "servings": 2, "unclear": [{"words": "सब्जियां", "question": "Which vegetables?"}],
+                           "ingredients": [{"raw": "सब्जियां", "name": "सब्जियां", "canonicalName": "vegetables"}],
+                           "steps": [{"text": "सब्जियां डालें"}]})
+    assert [g["label"] for g in rules.gaps(d)] == ["Which vegetables?"]
+
+
+@pytest.mark.parametrize("given,written", [
+    ("dhai sau gram paneer", "250 g paneer"), ("aadha kilo aata", "500 g atta"), ("dedh ghanta", "90 minutes"),
+    ("1 1/2 cup", "1½ cup"), ("ek pav aata", "250 g atta"), ("५०० ग्राम", "500 g"), ("a dozen eggs", "12 eggs")])
+def test_the_same_amount_written_another_way_is_no_change(given, written):
+    assert all(wording.from_source(v, wording.numbers(given)) for v in wording.numbers(written))
+
+
+SAID = "500 gm paneer. fry d paneer for 8 mins then simmer"
+REWORDED = {"title": "Paneer fry", "servings": 2, "otherGaps": [],
+            "ingredients": [{"raw": "500 g paneer", "name": "paneer", "quantity": 500, "unit": "G"}],
+            "steps": [{"text": "Fry the paneer for 8 minutes, then simmer.", "resource": "BURNER", "handsOn": True}]}
+PROOF = ("final_check", {"spelling": [{"word": "paneer", "correct": "paneer"}], "merges": []})
+
+
+def test_rewording_is_free_while_the_facts_stay(play):
+    s = Session(jobId="j1", sourceType="TEXT")
+    s.notes = SAID + " and serve 2"
+    out, m = play([[("save_draft", REWORDED)], [PROOF], [("finish", {})]], s=s, review=True)
+    assert out.outcome.kind == "finish" and m.results()[0]["problems"] == []
+
+
+def test_a_changed_amount_is_sent_back(play):
+    s = Session(jobId="j1", sourceType="TEXT", notes=SAID + "\nServes 2")
+    wrong = {**REWORDED, "ingredients": [{"raw": "350 g paneer", "name": "paneer", "quantity": 350, "unit": "G"}]}
+    out, m = play([[("save_draft", wrong)], [PROOF], [("finish", {})], [("update_draft", {"ingredients": [
+        {"line": 1, "raw": "500 g paneer", "quantity": 500, "unit": "G"}]})], [("finish", {})]], s=s, review=True)
+    assert "350" in m.results()[0]["problems"][0] and "350" in m.results()[2]["error"]
+    assert out.outcome.kind == "finish" and s.draft["ingredients"][0]["raw"] == "500 g paneer"
+
+
+# ───── questions are in English ─────
+
+@pytest.mark.parametrize("text,ok", [
+    ("Which vegetables do you use?", True), ("Which masale do you use?", True), ("Got it, 250 g paneer for 4.", True), ("", True),
+    ("What is the main vegetable, and how many people do you cook it for?", True), ("Aap kitne logon ke liye banate hain?", False),
+    ("मैंने vegetables के लिए 1 कप का अंदाज़ा लगाया है", False), ("Maine vegetables ke liye 1 cup ka andaza lagaya hai", False)])
+def test_what_counts_as_english(text, ok):
+    assert wording.in_english(text) is ok
+
+
+HINDI_ASK = ("ask_cook", {**ASK[1], "message": "यह रेसिपी कितने लोगों के लिए है?"})
+
+
+def test_a_question_in_hindi_is_sent_back(play):
+    out, m = play([[("read_source", {})], [("save_draft", gappy())], [HINDI_ASK], [ASK]])
+    assert "in English" in m.results()[2]["error"] and out.outcome.message == QUESTION
+    out, _ = play([[("read_source", {})], [("save_draft", gappy())], [HINDI_ASK], [HINDI_ASK], [HINDI_ASK]])
+    assert out.outcome.message == tools.IN_ENGLISH["ask_cook"] and out.outcome.form
+
+
+def test_the_which_question_is_in_english_for_a_hindi_recipe():
+    d, _ = rules.validate({"unclear": [{"words": "सब्जियां", "question": "कौन सी सब्जियां?"}]})
+    assert d["unclear"][0]["question"] == "The recipe says “सब्जियां”. Can you tell me what that is?"
+
+
+# ───── the form is for ingredients and servings ─────
+
+BROWNIE = {"title": "Brownies", "servings": None, "ingredients": [
+    {"raw": "100 g butter", "name": "butter", "canonicalName": "butter", "quantity": 100, "unit": "G"},
+    {"raw": "vanilla essence", "name": "vanilla essence", "canonicalName": "vanilla extract"}],
+    "steps": [{"text": "Mix the butter and vanilla essence."}, {"text": "Bake the batter."}],
+    "otherGaps": [{"what": "Oven temperature", "why": "x"}, {"what": "Pan preparation", "why": "x"}]}
+GUESSES = [{"id": "servings", "quantity": 9}, {"id": "amount:vanilla-essence", "quantity": 1, "unit": "TSP"},
+           {"id": "other:oven-temperature", "text": "180°C"}, {"id": "other:pan-preparation", "text": "greased 8 inch pan"}]
+DETAILS = "How do you prepare the pan, and how hot is the oven? I'd go with a greased 8 inch pan and 180°C."
+
+
+def test_the_form_holds_only_amounts_and_servings(play):
+    out, _ = play([[("read_source", {})], [("save_draft", BROWNIE)], [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]])
+    assert [r["id"] for r in out.outcome.form] == ["servings", "amount:vanilla-essence"]
+    assert set(out.session.offered) == {"servings", "amount:vanilla-essence"}
+
+
+def test_details_are_asked_in_words_after_the_form(play):
+    out, _ = play([[("read_source", {})], [("save_draft", BROWNIE)], [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]])
+    s = out.session
+    out, m = play([[("ask_cook", {"message": "How do you bake it?", "estimates": GUESSES})],  # hides its estimates
+                   [("ask_cook", {"message": DETAILS, "estimates": GUESSES})]], s=s,
+                  values=[{"id": "servings", "quantity": 9}, {"id": "amount:vanilla-essence", "quantity": 1, "unit": "TSP"}])
+    assert "the cook can't see it otherwise" in m.results()[0]["error"]
+    assert out.outcome.form is None and out.outcome.message == DETAILS and "Use your estimates" in out.outcome.quick_replies
+    s.reviewed = tools.duplicates.signature(s.draft["ingredients"])
+    work = ("update_draft", {"steps": [{"step": 2, "text": "Bake in a greased 8 inch pan at 180°C."}],
+                             "resolved": ["other:oven-temperature", "other:pan-preparation"]})
+    out, m = play([[work], [("finish", {"message": ""})]], s=s, reply=tools.USE_ESTIMATES, review=True)
+    assert not m.results()[0].get("problems") and out.outcome.kind == "finish"
+
+
+def test_an_estimate_nobody_accepted_is_still_a_guess(play):
+    s = asked({**BROWNIE, "servings": 9}, ["other:oven-temperature"])
+    s.offered = {"other:oven-temperature": {"text": "180°C"}}
+    _, m = play([[("update_draft", {"steps": [{"step": 2, "text": "Bake at 180°C."}]})], [("ask_cook", {"message": "And the oven?"})],
+                 [("ask_cook", {"message": "And the oven?"})]], s=s, reply="hmm what is that", review=True)
+    assert "180, which nobody gave" in " ".join(m.results()[0]["problems"])
+
+
+def test_an_estimate_the_cook_cannot_see_has_no_button(play):
+    d = {**BROWNIE, "servings": 4, "ingredients": BROWNIE["ingredients"][:1]}
+    ask = ("ask_cook", {"message": "How do you bake it?", "estimates": GUESSES})
+    out, _ = play([[("read_source", {})], [("save_draft", d)], [ask], [ask]])
+    assert out.outcome.form is None and "Use your estimates" not in out.outcome.quick_replies
+
+
+def test_a_missing_amount_is_not_an_unclear_word(play):
+    d = {**BROWNIE, "unclear": [{"words": "vanilla essence", "question": "How much vanilla essence do you use?"}]}
+    out, _ = play([[("read_source", {})], [("save_draft", d)], [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]])
+    assert [r["id"] for r in out.outcome.form] == ["servings", "amount:vanilla-essence"]
+    group = {**PASTA, "unclear": [{"words": "vegetables", "question": "Which vegetables, and how much?"}]}
+    assert rules.validate(group)[0]["unclear"]
+
+
+def test_what_comes_after_the_form_is_marked_for_later(play):
+    _, m = play([[("read_source", {})], [("save_draft", BROWNIE)], [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]])
+    saved = m.results()[1]
+    assert [g["id"] for g in saved["gaps"]] == ["servings", "amount:vanilla-essence"]
+    assert [g["id"] for g in saved["later"]["gaps"]] == ["other:oven-temperature", "other:pan-preparation"]
+
+
+def test_servings_nobody_gave_are_asked(play):
+    _, m = play([[("read_source", {})], [("save_draft", {**BROWNIE, "servings": 37})],
+                 [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]], review=True)
+    saved = m.results()[1]
+    assert "doesn't say it serves 37" in " ".join(saved["problems"]) and saved["gaps"][0]["id"] == "servings"
+
+
+def test_servings_cannot_be_filled_in_later_either(play):
+    _, m = play([[("read_source", {})], [("save_draft", BROWNIE)], [("update_draft", {"servings": 37})],
+                 [("ask_cook", {"message": "Almost there!", "estimates": GUESSES})]], review=True)
+    assert m.results()[2]["gaps"][0]["id"] == "servings"
+
+
+def test_the_form_message_does_not_ask_what_comes_later(play):
+    early = ("ask_cook", {"message": "Check these. And how hot is the oven?", "estimates": GUESSES})
+    out, m = play([[("read_source", {})], [("save_draft", BROWNIE)], [early], [("ask_cook", {"message": "Check these."})]])
+    assert "Oven temperature" in m.results()[2]["error"]
+    assert out.outcome.message == "Check these." and [r.get("quantity") for r in out.outcome.form] == [9, 1]
+
+
+def test_estimates_survive_being_sent_back(play):
+    d = {**BROWNIE, "servings": 4, "ingredients": BROWNIE["ingredients"][:1]}
+    out, _ = play([[("read_source", {})], [("save_draft", d)], [("ask_cook", {"message": "How do you bake it?", "estimates": GUESSES})],
+                   [("ask_cook", {"message": DETAILS})]])
+    assert "Use your estimates" in out.outcome.quick_replies

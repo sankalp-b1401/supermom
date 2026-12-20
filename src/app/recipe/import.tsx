@@ -777,7 +777,7 @@ export default function ImportRecipeScreen() {
               setChoice(null);
             }}
             editable={!busy}
-            placeholder={rows.length ? 'e.g. 3 tbsp oil, for 4 people' : 'e.g. 3 tablespoons'}
+            placeholder={rows.length ? 'e.g. 3 tbsp oil, for 4 people' : turn != null ? 'Type or say your answer' : 'e.g. 3 tablespoons'}
             multiline
             style={{ minHeight: 48, paddingTop: 14 }}
             right={

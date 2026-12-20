@@ -5,6 +5,7 @@ Work tools (the agent may call several per turn):
     look_again      one detail from a video, photos or recording
     save_draft      the whole draft in the fixed format → problems + gaps
     update_draft    fill in or correct values from the cook's reply
+    final_check     the agent's proofreading: the spelling of every ingredient, and foods listed twice
     leave_blank     the cook doesn't know and doesn't want an estimate
 End tools (exactly one ends the turn; nothing runs after it):
     ask_cook        ask for what is missing
@@ -28,7 +29,7 @@ from dataclasses import dataclass
 from services.importer import draft as drafts
 from services.importer.draft import RESOURCES, UNITS
 from services.importer.sources import Content, SourceError
-from services.recipe_agent import reading, rules, wording
+from services.recipe_agent import duplicates, reading, rules, wording
 from services.recipe_agent.session import Session
 
 log = logging.getLogger("recipe_agent")
@@ -47,7 +48,7 @@ STOPPING = re.compile(
     r"\b(cancel|never ?mind|forget it|stop (?:this|it|here|now)|(?:don['’]?t|do not) want (?:to )?(?:\w+ )?(?:this|it|the recipe)|"
     r"not now|some other time|rehne d[oe]|chh?od(?:o| do)|(?:mat|nahi|nahin) (?:add|save|karna|karni|chahiye)|"
     r"(?:add|save) (?:mat|nahi|nahin)|baad mein)\b|रहने दो", re.I)
-DONT_KNOW, LEAVE_BLANK, USE_ESTIMATES = "I don't know", "Leave it blank", "Use your estimates"
+DONT_KNOW, LEAVE_BLANK, USE_ESTIMATES, AS_IT_IS = "I don't know", "Leave it blank", "Use your estimates", "Keep it as it is"
 
 
 @dataclass
@@ -78,6 +79,8 @@ def _plain(s):
 
 _base = _plain(drafts.SCHEMA["properties"])
 _line = copy.deepcopy(_base["ingredients"]["items"])
+_line["properties"]["name"]["description"] = ("Ingredient name in the source's language, spelled correctly: 'jeera', and "
+                                              "'cinnamon' where the source has 'cinamon'.")
 _line["properties"]["amountNotNeeded"] = {
     "type": "string", "description": "Only if this line has no amount and doesn't need one: its purpose, e.g. 'for "
                                      "garnish', 'for greasing'."}
@@ -92,17 +95,28 @@ DRAFT_PROPS = {
     "otherGaps": {
         "type": "array",
         "description": "Necessary information the source leaves out that isn't the name, an ingredient's amount, the "
-                       "steps or the servings: an oven temperature, pressure cooker whistles, what goes into 'the "
-                       "masala'. Empty if there is none.",
+                       "steps or the servings: an oven temperature, pressure cooker whistles. Empty if there is none.",
         "items": {"type": "object", "properties": {
-            "what": {"type": "string", "description": "Short label, e.g. 'Oven temperature'."},
+            "what": {"type": "string", "description": "Short label in English, e.g. 'Oven temperature'."},
             "why": {"type": "string"}}, "required": ["what", "why"]},
+    },
+    "unclear": {
+        "type": "array",
+        "description": "Words the cook has to explain: a group the recipe never spells out ('vegetables', 'your masalas', "
+                       "'fruits to decorate'), or a name you can't make out. Empty if there are none.",
+        "items": {"type": "object", "properties": {
+            "words": {"type": "string", "description": "The words as they stand in the draft, e.g. 'vegetables'."},
+            "question": {"type": "string", "description": "One short, friendly question in English that stands on its "
+                                                          "own and asks only which, not how much: 'The recipe says to add "
+                                                          "vegetables. Which ones do you use?'"}},
+            "required": ["words", "question"]},
     },
     "otherRecipes": {"type": "array", "items": {"type": "string"},
                      "description": "Names of other recipes in the source, which you are not writing up."},
 }
 _ids = {"type": "array", "items": {"type": "string"}, "description": "Gap ids, exactly as listed in `gaps`."}
-_message = {"type": "string", "description": "What the cook reads. Warm, short and simple, in their language."}
+_message = {"type": "string", "description": "What the cook reads. Warm, short and simple. Always in English, "
+            "whatever language the recipe or their reply is in."}
 
 
 def _obj(props: dict, required: list[str] | None = None) -> dict:
@@ -120,7 +134,7 @@ SPECS: dict[str, tuple[str, dict]] = {
         "still missing. Save an incomplete draft too: leave unknown values out.",
         _obj(DRAFT_PROPS, ["ingredients", "steps", "otherGaps"])),
     "update_draft": (
-        "Change the saved draft: fill in what the cook answered, or correct a value. Send only what changes.",
+        "Change the saved draft: correct a problem, or fill in what the cook answered. Send only what changes.",
         _obj({
             "title": {"type": "string"},
             "servings": {"type": "integer"},
@@ -151,24 +165,54 @@ SPECS: dict[str, tuple[str, dict]] = {
                     "handsOn": {"type": "boolean"},
                 }, ["step"])},
             "useEstimates": {**_ids, "description": "Gap ids whose offered estimate the cook accepted."},
-            "resolved": {**_ids, "description": "`other:` gaps the cook's answer settled (put the detail in a step)."},
+            "resolved": {**_ids, "description": "`other:` and `unclear:` gaps the cook's answer settled, sent with the "
+                                                 "changes to the steps and ingredients."},
             "confirmed": {**_ids, "description": "`check:` gaps where the cook said the value is right."},
         })),
+    "final_check": (
+        "Proofread the draft, before your first question and before you finish. `spelling`: every ingredient, misspelled or not. "
+        "`merges`: foods listed more than once; you choose the lines and how, the amounts are worked out for you. The cook "
+        "isn't asked about any of it.",
+        _obj({"spelling": {
+            "type": "array",
+            "description": "One entry for each ingredient in the draft, in order, then any other misspelled word in the title or "
+                           "steps. Read each letter by letter: sources are often typed or written with mistakes.",
+            "items": _obj({
+                "word": {"type": "string", "description": "As it stands in the draft: 'cinamon'."},
+                "correct": {"type": "string", "description": "The same word in the same language, spelled correctly: 'cinnamon'. "
+                                                             "The same again if it is right. Empty if you can't tell which word is "
+                                                             "meant."},
+                "question": {"type": "string", "description": "Only with an empty `correct`: what to ask the cook, in English. Only for a food, "
+                                                              "amount, measure or kitchen tool the recipe depends on."},
+            }, ["word", "correct"])},
+              "merges": {"type": "array", "items": _obj({
+            "lines": {"type": "array", "items": {"type": "integer"}, "description": "Line numbers of the same food."},
+            "how": {"type": "string", "enum": ["ADD", "KEEP_ONE"],
+                    "description": "ADD: the steps use each amount at a different point, so the total is needed. KEEP_ONE: the "
+                                   "same use is listed twice, whatever the name or unit."},
+            "keep": {"type": "integer", "description": "The line whose name (and for KEEP_ONE, amount) stays: the one that "
+                                                       "fits the steps."}}, ["lines", "how", "keep"])},
+              "steps": {"type": "array", "description": "With ADD: the steps that use it, reworded so each says how much goes in "
+                                                        "there ('Melt 1 tbsp butter'), in the amounts the recipe gave.",
+                        "items": _obj({"step": {"type": "integer"}, "text": {"type": "string"}}, ["step", "text"])}},
+             ["spelling", "merges"])),
     "leave_blank": (
         "The cook doesn't know these and doesn't want an estimate. They stay blank and are marked on the draft.",
         _obj({"items": _ids}, ["items"])),
     "ask_cook": (
-        "Ask the cook for everything in `gaps`. Amounts, servings and details are shown under your message as a form "
-        "that already holds your estimates, so send one for each. Ends your turn.",
+        "Ask the cook for what is in `gaps`. Open `unclear:` gaps are asked first, on their own, with the question you gave "
+        "them; once they are settled, ask again for the rest. Then amounts and servings, as a form under your message that "
+        "already holds your estimates, so send one for each. `other:` gaps come last, in words. Ends your turn.",
         _obj({"message": _message, "estimates": {
             "type": "array",
-            "description": "One for each open servings, amount: and other: gap: what this dish and the other amounts "
+            "description": "One for each gap you ask about, except `unclear:`: what this dish and the other amounts "
                            "suggest. Nothing is saved until the cook accepts it.",
             "items": _obj({"id": {"type": "string", "description": "The gap's id."},
                            "quantity": {"type": "number", "description": "For servings and amounts."},
                            "unit": {"type": "string", "enum": UNITS, "description": "How a home cook would "
                                     "measure it: onions and tomatoes by size and count, never in spoons."},
-                           "text": {"type": "string", "description": "For other: gaps, e.g. '180°C'."}}, ["id"])}},
+                           "text": {"type": "string", "description": "For other: gaps, e.g. '180°C'. Say it in the "
+                                    "message too: they aren't in the form."}}, ["id"])}},
              ["message"])),
     "reply_invalid": (
         "The cook's reply can't be used: off topic, unclear, about something else, or an impossible value. Say "
@@ -195,8 +239,17 @@ def _bad(error: str, **more) -> dict:
     return {"ok": False, "error": error, **more}
 
 
+REVIEW = "Proofread the draft with final_check first, then make this call again."
+MAX_REVIEW_REFUSALS = 2
+# For an agent that keeps writing to the cook in another language.
+IN_ENGLISH = {"ask_cook": "A few things are missing from this recipe. Can you help me with them?", "finish": "Got it!",
+              "reply_invalid": "Sorry, I couldn't use that. Could you tell me again?", "reject": "I couldn't add this as a recipe."}
+
+
 class RecipeTools:
     """The tools, bound to one import and one turn. `outcome` is set by the end tool."""
+
+    review_first = True  # the final check before the first question and before the finished draft
 
     def __init__(self, session: Session, *, client, load: Callable[[], Content],
                  progress: Callable[[str, str], None] = lambda status, text: None):
@@ -211,6 +264,15 @@ class RecipeTools:
         self.asked_before = set(session.asked)
         self.offered_before = dict(session.offered)
         self.told_to_estimate = False
+        self.told_to_show = False
+        self.told_later = False
+        self.accepted: set[str] = set()  # estimates the cook said yes to
+        self.told_review = 0  # times the agent was sent to final_check
+        self.told_words = False
+        self.told_numbers = False
+        self.told_english = 0
+        self.before = session.draft  # the draft this turn started with
+        self.sums: set[float] = set()  # amounts final_check added up
         self.told_language = 0  # times the recipe was sent back for its language
         self.may_stop = False  # the reply sounds like "cancel" and the agent hasn't been asked about it yet
 
@@ -224,6 +286,12 @@ class RecipeTools:
             self.trace.append({"tool": name, "ok": False, "error": "may want to stop"})
             return _bad("The cook may want to stop. If the reply means they don't want to add this recipe, or not now, call "
                         "reject (cancelled). If it is only about one missing value, make this call again.")
+        if name in END_TOOLS and not wording.in_english(str((args or {}).get("message") or "")):
+            if self.told_english < 2:
+                self.told_english += 1
+                self.trace.append({"tool": name, "ok": False, "error": "not in English"})
+                return _bad("Write the message in English, whatever language the recipe is in. Food names may stay. Make this call again.")
+            args = {**(args or {}), "message": IN_ENGLISH[name]}
         try:
             out = getattr(self, name)(**(args or {})) if name in SPECS else _bad(f"There is no tool {name}.")
         except TypeError as e:
@@ -241,7 +309,12 @@ class RecipeTools:
 
     def state(self, **more) -> dict:
         """What the agent sees after a change: the numbered draft lines it can refer to, and the open gaps."""
-        return {"ok": True, **more, "gaps": self.s.gaps()}
+        pairs = duplicates.possible((self.s.draft or {}).get("ingredients") or [])
+        now = self.now()
+        later = [g for g in self.s.gaps() if g not in now]
+        return {"ok": True, **more, "gaps": now, **({"later": {"gaps": later, "note": "Asked after the cook has answered `gaps`. Don't "
+                "mention these in your message now: they would be asked twice."}} if later else {}),
+                **({"possible_duplicates": pairs} if pairs else {})}
 
     def content(self) -> Content:
         if self._content is None:
@@ -260,7 +333,7 @@ class RecipeTools:
             words, named = reading.listen(self.client, c)
             if not words:
                 raise SourceError(NOTHING_SAID)
-            spoken = wording.language(words, named)
+            spoken = wording.spoken_language(words, named)
         out = reading.read(self.client, c, spoken)
         if voice and not out["notes"]:
             raise SourceError(NOTHING_SAID)
@@ -299,12 +372,21 @@ class RecipeTools:
         if self.replying and self.s.draft and self.s.draft["ingredients"] and self.s.draft["steps"]:
             return _bad("There is a draft already. Use update_draft and send only what changes.")
         d, problems = rules.validate(draft, self.s.language)
+        problems += self._servings(d)
         self.s.draft = d
         if self.s.language != "English":
             problems += rules.translated(d, reading.spoken(self.s.notes))
-        problems += self._english_names()
+        problems += self._english_names() + rules.vague(d)
         slip = self._slipped()
-        return self.state(problems=problems + rules.unlike_source(d, self.s.amounts) + ([slip] if slip else []))
+        return self.state(problems=problems + rules.unlike_source(d, self.s.amounts) + self._changed_numbers() + ([slip] if slip else []))
+
+    def _servings(self, d: dict) -> list[str]:
+        """Servings the source doesn't give are asked, not filled in."""
+        n = d["servings"]
+        if not self.review_first or self.replying or not n or wording.from_source(n, wording.numbers(self.s.notes)):
+            return []
+        d["servings"] = None
+        return [f"The source doesn't say it serves {n:g}. Servings is asked: send that as your estimate."]
 
     def _slipped(self) -> str | None:
         """The recipe keeps the language it came in."""
@@ -326,6 +408,107 @@ class RecipeTools:
         self.told_language += bool(slip)
         return _bad(slip) if slip else None
 
+    def _changed_numbers(self) -> list[str]:
+        """Numbers in the draft that nobody gave: rewording mustn't turn 500 g into 350 g."""
+        d = self.s.draft
+        if not self.review_first or not d:
+            return []
+
+        def said(x: dict | None) -> str:
+            return "\n".join([*(i["raw"] for i in (x or {}).get("ingredients") or []), *(s["text"] for s in (x or {}).get("steps") or [])])
+        given = wording.numbers("\n".join([self.s.notes, said(self.before), *(m["text"] for m in self.s.chat if m["role"] == "cook"),
+                                           *(a["amount"] for a in self.s.amounts)]))
+        given |= self.sums  # and the estimates they said yes to; one they haven't answered is still only a guess
+        for gid in self.accepted:
+            e = self.offered_before.get(gid) or {}
+            given |= {e["quantity"]} if e.get("quantity") else wording.numbers(e.get("text") or "")
+        out = []
+        for where, text in [*((f"ingredient {n}", i["raw"]) for n, i in enumerate(d["ingredients"], 1)),
+                            *((f"step {n}", s["text"]) for n, s in enumerate(d["steps"], 1))]:
+            odd = sorted(v for v in wording.numbers(text) if not wording.from_source(v, given))
+            if odd:
+                out.append(f"{where} says {', '.join(f'{v:g}' for v in odd)}, which nobody gave: “{text[:100]}”. Rewording never "
+                           "changes an amount, time or temperature: put back the one the cook gave, or leave it out.")
+        return out
+
+    def needs_review(self) -> bool:
+        return self.review_first and self.s.reviewed != duplicates.signature(self.s.draft["ingredients"])
+
+    def _review_refusal(self) -> dict | None:
+        """The agent proofreads the draft before the first question, and again in a later turn if its ingredients changed."""
+        odd = [] if self.told_numbers else self._changed_numbers()
+        if odd:
+            self.told_numbers = True
+            return _bad(" ".join(odd))
+        if not self.needs_review() or self.told_review >= MAX_REVIEW_REFUSALS:
+            return None
+        self.told_review += 1
+        return _bad(REVIEW, **{k: v for k, v in self.state(draft=view(self.s.draft)).items() if k not in ("ok", "gaps")})
+
+    def _spelling(self, d: dict, entries: list) -> list[str]:
+        """Takes the agent's spelling into the draft. A word it can't make out becomes a question, while there is still one to
+        come: after the cook's replies it stays as it is."""
+        problems, fixes = [], {}
+        for e in entries:
+            word, right = (str(e.get(k) or "").strip() for k in ("word", "correct")) if isinstance(e, dict) else ("", "")
+            if not word or word.lower() == right.lower():
+                continue
+            if right and rules.another_word(word, right):
+                problems.append(f"“{right}” is another word, not the spelling of “{word}”. It stays as it is.")
+            elif right:
+                fixes[word.lower()] = right
+            elif not self.replying:
+                d["unclear"].append({"words": word, "question": str(e.get("question") or "").strip()})
+        rules.respell(d, fixes)
+        return problems
+
+    def final_check(self, spelling=None, merges=None, steps=None) -> dict:
+        if not self.s.draft:
+            return _bad("Nothing saved yet. Use save_draft.")
+        entries = spelling if isinstance(spelling, list) else []
+        read = " | ".join(str(e.get("word") or "").lower() for e in entries if isinstance(e, dict))
+        skipped = [i["name"] for i in self.s.draft["ingredients"] if i["name"].lower() not in read]
+        if skipped and not self.told_words:
+            self.told_words = True
+            return _bad(f"`spelling` needs an entry for every ingredient. Missing: {', '.join(skipped)}. Send the whole call again.")
+        d = copy.deepcopy(self.s.draft)
+        problems = self._spelling(d, entries)
+        lines = d["ingredients"]
+        gone: set[int] = set()
+        for m in merges or []:
+            ns = list(dict.fromkeys(rules._int(n) for n in (m.get("lines") or [])))
+            keep = rules._int(m.get("keep"))
+            if len(ns) < 2 or any(n is None or not 1 <= n <= len(lines) or n - 1 in gone for n in ns):
+                problems.append(f"{m.get('lines')}: give two or more lines of the draft, each in one merge only.")
+                continue
+            keep = keep if keep in ns else ns[0]
+            one = duplicates.merge([lines[n - 1] for n in ns], ns.index(keep), m.get("how") == "ADD")
+            if isinstance(one, str):
+                problems.append(f"Lines {', '.join(map(str, ns))}: {one}")
+                continue
+            lines[keep - 1] = one
+            if one.get("quantity"):
+                self.sums.add(one["quantity"])
+            gone |= {n - 1 for n in ns if n != keep}
+        d["ingredients"] = [x for n, x in enumerate(lines) if n not in gone]
+        if gone:  # the steps' new words belong to the merge
+            problems += self._steps(d, [{"step": c.get("step"), "text": c.get("text")} for c in steps or []
+                                        if isinstance(c, dict) and (rules._int(c.get("step")) or 0) <= len(d["steps"])])
+        self.s.draft, more = rules.validate(d, self.s.language)
+        self.s.reviewed = duplicates.signature(self.s.draft["ingredients"])
+        return self.state(problems=problems + more, draft=view(self.s.draft))
+
+    def _settle(self, d: dict, answered: set[str], added: bool) -> None:
+        """Drops what the cook has explained: the questions in `answered`, those whose words the draft no longer uses, and the
+        group's own line once the real ingredients are there."""
+        text = " ".join([*(i["name"] for i in d["ingredients"]), *(s["text"] for s in d["steps"])]).lower()
+        done = [u for u in d["unclear"] if f"unclear:{rules.slug(u['words'])}" in answered
+                or f"unclear:{rules.slug(u['words'])}" in self.asked_before and u["words"].lower() not in text]
+        d["unclear"] = [u for u in d["unclear"] if u not in done]
+        if added:
+            d["ingredients"] = [i for i in d["ingredients"]
+                                if i["quantity"] is not None or not any(rules._is(i, u["words"]) for u in done)]
+
     def update_draft(self, title=None, servings=None, prepTimeMin=None, cookTimeMin=None, ingredients=None,
                      steps=None, useEstimates=None, resolved=None, confirmed=None) -> dict:
         if not self.s.draft:
@@ -338,21 +521,27 @@ class RecipeTools:
             est = self.offered_before.get(gid)
             if not self.replying or not est:
                 problems.append(f"No estimate was offered for {gid}. Offer it with ask_cook first.")
-            elif gid == "servings":
+                continue
+            self.accepted.add(gid)
+            if gid == "servings":
                 d["servings"] = int(est["quantity"])
             elif gid in ids:
                 fill(d["ingredients"][ids.index(gid)], est["quantity"], est.get("unit"))
             else:
-                problems.append(f"Put {est.get('text')!r} in the step it belongs to, and {gid} in resolved.")
+                if gid not in (resolved or []):
+                    problems.append(f"Put {est.get('text')!r} in the step it belongs to, and {gid} in resolved.")
         for k, v in (("title", title), ("servings", servings), ("prepTimeMin", prepTimeMin),
                      ("cookTimeMin", cookTimeMin)):
             if v is not None:
                 d[k] = v
         removed = {rules._int(c.get("line")) - 1 for c in ingredients or []
                    if isinstance(c, dict) and c.get("remove") and rules._int(c.get("line"))}
+        named = self.replying and any(str(g).startswith("unclear:") for g in resolved or [])
         for c in ingredients or []:
             if not isinstance(c, dict):
                 continue
+            if named and not c.get("line"):  # the cook has just named it: its amount is asked next, even for decoration
+                c = {k: v for k, v in c.items() if k != "amountNotNeeded"}
             n = rules._int(c.get("line"))
             if n is not None and not 1 <= n <= len(ids):
                 problems.append(f"There is no ingredient line {n}.")
@@ -376,13 +565,19 @@ class RecipeTools:
         problems += self._steps(d, steps or [])
         d, more = rules.validate(d, self.s.language)
         open_ids = {g["id"] for g in self.s.gaps()}
+        answered: set[str] = set()
         for gid in resolved or []:
-            if not gid.startswith("other:") or gid not in open_ids:
-                problems.append(f"{gid} can't be marked resolved; only open `other:` gaps can.")
-            elif self.replying and gid not in self.asked_before:
+            if not gid.startswith(("other:", "unclear:")) or gid not in open_ids:
+                problems.append(f"{gid} can't be marked resolved; only open `other:` and `unclear:` gaps can.")
+            elif gid not in self.asked_before:
                 problems.append(f"The cook hasn't been asked about {gid} yet.")
+            elif gid.startswith("unclear:"):
+                answered.add(gid)
             else:
                 self.s.resolved.append(gid)
+        if self.replying:
+            self._settle(d, answered, any(isinstance(c, dict) and not c.get("line") for c in ingredients or []))
+        more += self._servings(d)
         self.s.draft = d
         now = rules.checks(d)
         for gid in confirmed or []:
@@ -390,7 +585,7 @@ class RecipeTools:
                 problems.append(f"Ask the cook about {gid} before confirming it.")
             elif gid in now:
                 self.s.confirmed[gid] = now[gid][2]
-        return self.state(problems=problems + more, draft=view(d))
+        return self.state(problems=problems + more + self._changed_numbers(), draft=view(d))
 
     @staticmethod
     def _add(lines: list[dict], kept: list[dict], new: dict, problems: list[str]) -> None:
@@ -481,11 +676,21 @@ class RecipeTools:
         self.s.blank[what] = label
 
     # ───── end tools ─────
+    def now(self) -> list[dict]:
+        """The gaps to ask about in this message. Words that don't say which come first, alone: what the cook names then needs
+        an amount. Next the form: ingredient amounts and servings, nothing else. Other details come last, in words. Without
+        ingredients or steps, or with a value that looks wrong, there is no form: everything is asked in words together."""
+        open_gaps = self.s.gaps()
+        unclear = [g for g in open_gaps if g["id"].startswith("unclear:")]
+        if unclear or any(g["id"] in rules.HARD or g["id"].startswith("check:") for g in open_gaps):
+            return unclear or open_gaps
+        return [g for g in open_gaps if not g["id"].startswith("other:")] or open_gaps
+
     def ask_cook(self, message="", estimates=None) -> dict:
-        problem = self._cant_ask(message) or self._language_refusal()
+        problem = self._cant_ask(message) or self._language_refusal() or self._review_refusal()
         if problem:
             return problem
-        open_gaps = {g["id"]: g for g in self.s.gaps()}
+        open_gaps = {g["id"]: g for g in self.now()}
         offers = {gid: e for gid, e in self.s.offered.items() if gid in open_gaps}
         lines = dict(zip(rules.amount_ids(self.s.draft), self.s.draft["ingredients"]))
         odd: list[str] = []
@@ -506,6 +711,21 @@ class RecipeTools:
                     continue
                 offers[gid] = {"quantity": int(q) if gid == "servings" else q,
                                "unit": None if gid == "servings" else unit}
+        if not rules.for_form(list(open_gaps.values())):  # no form to show them in, so the message has to say them
+            hidden = [gid for gid, e in offers.items() if not _says(message, e)]
+            hidden += [gid for gid in open_gaps if gid not in offers]
+            if hidden and not self.told_to_show and all(gid.startswith("other:") for gid in open_gaps):
+                self.told_to_show = True
+                self.s.offered = offers  # kept for the next call
+                return _bad(f"Send ask_cook again with an estimate for {', '.join(hidden)}, in `estimates` and in the message: there is "
+                            "no form for these, so the cook can't see it otherwise.")
+            offers = {gid: e for gid, e in offers.items() if gid not in hidden}
+        else:
+            early = [g["label"] for g in self.s.gaps() if g["id"] not in open_gaps and _names(message, g["label"])]
+            if early and not self.told_later:
+                self.told_later, self.s.offered = True, offers
+                return _bad(f"Your message asks about {', '.join(early)}. That is asked after the form: take it out of this message, "
+                            "and send ask_cook again.")
         self.s.offered = offers
         # Asked for once; after that the cook gets an empty field rather than nothing.
         bare = [gid for gid in open_gaps if gid not in offers and not gid.startswith("other:")]
@@ -530,11 +750,13 @@ class RecipeTools:
         return None
 
     def _ask(self, message: str, *, invalid: bool) -> dict:
-        open_gaps = self.s.gaps()
-        text = message.strip()[:MAX_MESSAGE]
+        open_gaps = self.now()
+        which = open_gaps[0]["id"].startswith("unclear:")
+        text = message.strip()[:MAX_MESSAGE] if invalid or not which else "\n\n".join(g["label"] for g in open_gaps)
         form = gap_form(self.s) if rules.for_form(open_gaps) else None
-        # Every open gap gets asked: the form lists them all; without one, what the message leaves out is added to it.
-        unsaid = [] if form else [g for g in open_gaps if not self._mentioned(text, g)]
+        # The form lists every gap it asks about; without one, what the message leaves out is added to it. Not for other
+        # details: those are asked in the agent's own words, and one it forgot is still open on the next turn.
+        unsaid = [] if form or which else [g for g in open_gaps if not g["id"].startswith("other:") and not self._mentioned(text, g)]
         doubts = [g["why"] for g in unsaid if g["id"].startswith("check:")]
         more = [g["label"] for g in unsaid if not g["id"].startswith("check:")]
         if more:
@@ -545,9 +767,9 @@ class RecipeTools:
             self.s.asked[gid] = self.s.asked.get(gid, 0) + (1 if invalid else 0)
         can_skip = any(g["canSkip"] for g in open_gaps)
         stuck = any(g["canSkip"] and self.s.asked.get(g["id"], 0) >= SKIP_AFTER for g in open_gaps)
-        if stuck and not form and not re.search(r"\b(skip|blank)\b", text, re.I):
+        if stuck and not form and not which and not re.search(r"\b(skip|blank)\b", text, re.I):
             text += "\n\nIf you're not sure, we can leave it blank."
-        quick = ([USE_ESTIMATES, LEAVE_BLANK] if self.s.offered and not invalid
+        quick = ([AS_IT_IS] if which else [USE_ESTIMATES, LEAVE_BLANK] if self.s.offered and not invalid
                  else [LEAVE_BLANK] if stuck else [DONT_KNOW] if can_skip else [])
         self.s.say("supermom", text)
         self.outcome = Outcome("ask", text, quick, [g["label"] for g in open_gaps], form=form)
@@ -555,10 +777,6 @@ class RecipeTools:
 
     def _mentioned(self, text: str, gap: dict) -> bool:
         gid = gap["id"].removeprefix("check:")
-        if gid.startswith("other:"):
-            words = re.findall(r"\w{4,}", gap["label"].lower())
-            # "Soaking time" is asked by "how long do you soak it": compare without the ending.
-            return not words or any(re.sub(r"(ing|ed|e?s)$", "", w) in text.lower() for w in words)
         if not gid.startswith("amount:"):
             return bool(re.search(ASKS.get(gid, r"minute|hour|long|time"), text, re.I))  # check:step-…
         line = self.s.draft["ingredients"][rules.amount_ids(self.s.draft).index(gid)]
@@ -572,7 +790,7 @@ class RecipeTools:
         open_gaps = self.s.gaps()
         if open_gaps:
             return _bad("The draft isn't complete. Ask the cook about every open gap.", gaps=open_gaps)
-        slip = self._language_refusal()
+        slip = self._language_refusal() or self._review_refusal()
         if slip:
             return slip
         # A complete recipe needs no words of its own, and nothing is saved until the cook taps Save.
@@ -604,15 +822,15 @@ class RecipeTools:
 # ───────────── views ─────────────
 
 def _unit_word(unit: str | None) -> str:
-    words = {"G": "g", "KG": "kg", "ML": "ml", "L": "L", "PIECE": "", "PIECE_SMALL": "small", "PIECE_MEDIUM": "medium",
-             "PIECE_LARGE": "large", None: ""}
-    w = words.get(unit, (unit or "").lower().replace("_", " "))
+    w = duplicates.unit_word(unit)
     return f"{w} " if w else ""
 
 
 def write_in(language: str) -> str:
     if language == "English":
-        return "English, with the source's own food words kept (jeera stays jeera)"
+        return "English, with the source's own food words kept (jeera stays jeera), spelled correctly"
+    if language == "Hindi":
+        return "Hindi, in Devanagari script, with digits 0-9 and measures in their standard form (500 g, 2 tbsp, 5 मिनट)"
     return f"{language}, in Latin script, with only numbers and measures in their standard form (500 g, 2 tbsp, 5 minute)"
 
 
@@ -623,14 +841,29 @@ def fill(line: dict, quantity: float, unit: str | None, text: str | None = None)
     line.pop("amountNotNeeded", None)
 
 
+def _names(message: str, label: str) -> bool:
+    """Whether a message brings up this detail: one of the label's own words is in it."""
+    words = [re.sub(r"(ing|ed|e?s)$", "", w) for w in re.findall(r"\w{4,}", label.lower())]
+    return any(re.search(rf"\b{re.escape(w)}", message.lower()) for w in words)
+
+
+def _says(message: str, estimate: dict) -> bool:
+    """Whether the cook can read this estimate in the message."""
+    text = estimate.get("text") or ""
+    numbers = {estimate["quantity"]} if estimate.get("quantity") else wording.numbers(text)
+    return numbers <= wording.numbers(message) if numbers else text.lower() in (message or "").lower()
+
+
 def gap_form(s: Session) -> list[dict]:
-    """The open gaps as rows of a form, with the estimates as starting values."""
+    """The missing amounts and servings as rows of a form, with the estimates as starting values."""
     names = dict(zip(rules.amount_ids(s.draft), s.draft["ingredients"]))
     rows = []
     for g in s.gaps():
+        if g["id"] != "servings" and g["id"] not in names:
+            continue
         gid, est = g["id"], s.offered.get(g["id"]) or {}
-        kind = "servings" if gid == "servings" else "amount" if gid in names else "text"
-        label = "Serves" if kind == "servings" else names[gid]["name"] if kind == "amount" else g["label"]
+        kind = "servings" if gid == "servings" else "amount"
+        label = "Serves" if kind == "servings" else names[gid]["name"]
         row = {"id": gid, "kind": kind, "label": label[:1].upper() + label[1:], **est}
         rows.append({k: v for k, v in row.items() if v is not None})
     return rows
@@ -690,7 +923,7 @@ def strands_tools(t: RecipeTools) -> list:
 
         return PythonAgentTool(name, {"name": name, "description": description, "inputSchema": {"json": schema}}, run)
 
-    skip = {"read_source"} if t.replying else {"update_draft", "leave_blank", "reply_invalid"}
+    skip = {"read_source"} if t.replying else {"leave_blank", "reply_invalid"}
     return [make(n, d, s) for n, (d, s) in SPECS.items() if n not in skip]
 
 

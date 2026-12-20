@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from services.importer.sources import Content, SourceError
 from services.recipe_agent import prompt, reading, wording
 from services.recipe_agent.session import Session
-from services.recipe_agent.tools import END_TOOLS, STOPPING, Outcome, RecipeTools, strands_tools, use_form
+from services.recipe_agent.tools import END_TOOLS, STOPPING, USE_ESTIMATES, Outcome, RecipeTools, strands_tools, use_form
 from services.shared.llm import LlmClient, LlmError, Media
 
 log = logging.getLogger("recipe_agent")
@@ -121,10 +121,10 @@ def _end_for_agent(t: RecipeTools) -> None:
         raise LlmError("The agent ended without a draft.")
     gaps = t.s.gaps()
     if not gaps:
-        t.told_language = 2
+        t.told_language, t.review_first = 2, False
         t.finish()
         return
-    labels = [g["label"][0].lower() + g["label"][1:] for g in gaps]
+    labels = [g["label"][0].lower() + g["label"][1:] for g in t.now()]
     listed = labels[0] if len(labels) == 1 else f"{', '.join(labels[:-1])} and {labels[-1]}"
     t.outcome = None
     t._ask(f"I still need a few things for this recipe: {listed}. Could you tell me?", invalid=False)
@@ -157,8 +157,9 @@ def run(session: Session, *, client: LlmClient, load: Callable[[], Content], rep
     if t.replying and values:
         details = use_form(session, values)
         session.say("cook", "(filled in the form)")
-        if not details and not session.gaps():  # everything is settled: nothing for the AI to do
-            t.told_language = 2  # there is no agent here to write it again
+        t.before = session.draft  # with what they filled in
+        if not details and not session.gaps() and not t.needs_review():  # everything is settled: nothing for the AI to do
+            t.told_language, t.told_numbers = 2, True  # there is no agent here to write it again
             t.call("finish", {})
             return TurnResult(t.outcome, session, {"turn": session.turn, "outcome": "finish", "open": [], "form": True,
                                                    "tools": t.trace, "ms": int((time.monotonic() - started) * 1000)})
@@ -170,6 +171,8 @@ def run(session: Session, *, client: LlmClient, load: Callable[[], Content], rep
         if not session.draft["steps"] and len((reply or "").split()) >= 8:  # only now do they give the recipe itself
             session.language = wording.language(reply)
         t.may_stop = bool(STOPPING.search(reply or ""))
+        if (reply or "").strip() == USE_ESTIMATES:
+            t.accepted = set(session.offered)
         text = prompt.reply(session, (reply or "").strip()[:2000])
         session.say("cook", reply or "")
     else:
@@ -196,10 +199,12 @@ def run(session: Session, *, client: LlmClient, load: Callable[[], Content], rep
 
 
 def final_draft(s: Session) -> dict:
-    """The finished draft as drafts.to_recipe expects it; what the cook left blank becomes missingFields."""
-    d = {k: v for k, v in (s.draft or {}).items() if k != "otherGaps"}
+    """The finished draft as drafts.to_recipe expects it; what the cook left blank becomes missingFields.
+    A group they didn't spell out isn't missing: "vegetables" is what they want it to say."""
+    d = {k: v for k, v in (s.draft or {}).items() if k not in ("otherGaps", "unclear")}
     open_now = {g["id"] for g in _unsettled(s)}
-    return {**d, "isRecipe": True, "missingFields": [label for gid, label in s.blank.items() if gid in open_now]}
+    return {**d, "isRecipe": True, "missingFields": [label for gid, label in s.blank.items()
+                                                  if gid in open_now and not gid.startswith("unclear:")]}
 
 
 def _unsettled(s: Session) -> list[dict]:

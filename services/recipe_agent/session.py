@@ -32,6 +32,8 @@ class Session:
     resolved: list[str] = field(default_factory=list)  # "other:" gaps the cook's answer settled
     confirmed: dict = field(default_factory=dict)  # "check:" gap id → the value the cook confirmed
     offered: dict[str, dict] = field(default_factory=dict)  # gap id → the estimate shown to the cook
+    reviewed: str = ""  # the ingredient lines the final check last looked at (duplicates.signature)
+    reviewed: str = ""  # the ingredient lines the final check last looked at (duplicates.signature)
     chat: list[dict] = field(default_factory=list)  # [{"role": "cook" | "supermom", "text"}]
 
     def gaps(self) -> list[dict]:

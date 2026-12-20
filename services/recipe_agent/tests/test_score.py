@@ -10,6 +10,7 @@ from services.recipe_agent import agent  # noqa: E402
 from services.recipe_agent.evals import score  # noqa: E402
 from services.recipe_agent.evals.cases import CASES  # noqa: E402
 from services.recipe_agent.tests.fakes import ScriptedModel  # noqa: E402
+from services.recipe_agent.tools import RecipeTools  # noqa: E402
 from services.shared.llm import FakeLlm  # noqa: E402
 
 DRAFT = {"title": "Bhindi fry", "ingredients": [{"raw": "500 g bhindi", "name": "bhindi", "quantity": 0.5, "unit": "KG"}],
@@ -23,6 +24,7 @@ def test_agent_case_passes_and_fails_where_it_should(monkeypatch):
         [("ask_cook", {"message": "How many people does it serve? And how much salt?",
                            "estimates": [{"id": "servings", "quantity": 4}]})],
         [("update_draft", {"servings": 4}), ("finish", {})]])
+    monkeypatch.setattr(RecipeTools, "review_first", False)
     monkeypatch.setattr(agent, "build_model", lambda forced=True: m)
     checks, _ = score.play(score.Agent(FakeLlm(default={})), CASE)
     assert [c for c, ok in checks if not ok] == ["doesn't ask: salt"]

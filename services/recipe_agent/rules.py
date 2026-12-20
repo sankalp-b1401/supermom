@@ -5,6 +5,8 @@ Plain code, no AI. The agent decides what matters for this dish; these rules are
 - `gaps` lists everything that must be settled before the draft is finished. Each gap has a stable id the tools use:
     title · ingredients · steps · servings       the basics
     amount:<ingredient>                          an ingredient line with no amount
+    unclear:<words>                              a group the recipe doesn't spell out ("vegetables"), or a name that
+                                                 can't be made out: the cook may say what it is, or leave it as it is
     other:<slug>                                 something the agent itself found missing (an oven temperature…)
     check:<what>                                 a value that can't be right ("500 kg bhindi") until confirmed
 A gap is settled when the value is filled in, the cook says to leave it blank, or (for a check) the cook confirms it.
@@ -13,6 +15,7 @@ A gap is settled when the value is filled in, the cook says to leave it blank, o
 from __future__ import annotations
 
 import copy
+import difflib
 import re
 
 from services.importer import draft as drafts
@@ -33,7 +36,7 @@ STAPLES = re.compile(
     r"tomato(?:es)?|tamatar|onions?|pyaa?z|cauliflower|gobh?i|spinach|palak|okra|bhindi|brinjal|baingan|eggplant|peas|"
     r"matar|carrots?|gajar|mushrooms?|capsicum|shimla mirch)\b", re.I)
 SMALL_USE = re.compile(r"garnish|greas|sprinkl|dust|drizzl|brush|to serve|for serving|deep.?fry|to taste|optional|"
-                       r"sajan|chikna|taln[ae]|parosn|swaa?d|upar se", re.I)
+                       r"sajan|chikna|taln[ae]|parosn|swaa?d|upar se|सजा|चिकना|तलने|परोस|स्वाद|ऊपर से", re.I)
 # Poured or sprinkled in by eye, and nothing to the nutrition: never worth a question.
 BY_EYE = re.compile(r"^\W*(?:(?:hot|warm|cold|boiling|garam|thanda|table|sea|black|white|ground|crushed|freshly|kaa?li|"
                     r"sendha|kaa?la)\W+)*(?:water|paa?ni|salt|namak|pepper|kaa?li\W+mirch)(?:\W+powder)?\W*$", re.I)
@@ -72,19 +75,23 @@ def slug(text: str) -> str:
     return re.sub(r"[^\w]+", "-", (text or "").strip().lower()).strip("-")[:60] or "item"
 
 
+HINDI_WHY = {"garnish ke liye": "सजाने के लिए", "chikna karne ke liye": "चिकना करने के लिए", "talne ke liye": "तलने के लिए",
+             "ubaalne ke liye": "उबालने के लिए", "aate ke liye": "आटे के लिए", "parosne ke liye": "परोसने के लिए",
+             "belne ke liye": "बेलने के लिए", "swaad anusaar": "स्वादानुसार"}
 PURPOSES = [(r"garnish|sajan", "for garnish", "garnish ke liye"), (r"greas|chikna", "for greasing", "chikna karne ke liye"),
             (r"fry|taln", "for frying", "talne ke liye"), (r"boil|ubaa?ln", "for boiling", "ubaalne ke liye"),
             (r"knead|dough|aat[ae]", "for the dough", "aate ke liye"), (r"serv|paros", "to serve", "parosne ke liye"),
             (r"dust|roll|beln", "for dusting", "belne ke liye")]
 SAYS_WHY = re.compile(r"\(|taste|swaad|anusaar|needed|required|optional|garnish|sajan|greas|fry|boil|serv|dust|"
-                      r"sprinkl|\bfor\b|ke liye", re.I)
-GARNISHING = re.compile(r"garnish|sprinkle|top with|sajao|sajaye|upar se|ऊपर", re.I)
+                      r"sprinkl|\bfor\b|ke liye|के लिए|स्वाद", re.I)
+GARNISHING = re.compile(r"garnish|sprinkle|top with|sajao|sajaye|upar se|ऊपर|सजा", re.I)
 
 
-def _why_no_amount(line: dict, steps: list[dict], hinglish: bool) -> None:
+def _why_no_amount(line: dict, steps: list[dict], language: str) -> None:
     """A line left without an amount says what it's for, so the cook can judge: "Hara dhaniya (garnish ke liye)"."""
     if line["quantity"] is not None or SAYS_WHY.search(line["raw"]):
         return
+    hinglish = language in ("Hinglish", "Hindi")
     reason = str(line.get("amountNotNeeded") or "").strip().rstrip(".")
     why = next((hindi if hinglish else english for pattern, english, hindi in PURPOSES if re.search(pattern, reason, re.I)), None)
     if not why:
@@ -94,7 +101,7 @@ def _why_no_amount(line: dict, steps: list[dict], hinglish: bool) -> None:
             why = (("garnish ke liye" if hinglish else "for garnish") if used and all(GARNISHING.search(t) for t in used) else
                    ("swaad anusaar" if hinglish else "to taste") if line.get("unit") == "TO_TASTE" else reason if len(reason) <= 24 else None)
     if why:
-        line["raw"] += f" ({why})"
+        line["raw"] += f" ({HINDI_WHY.get(why, why) if language == 'Hindi' else why})"
 
 
 def _agree(n: int, line: dict, tidied: bool) -> str | None:
@@ -145,12 +152,93 @@ def unlike_source(draft: dict, amounts: list[dict]) -> list[str]:
 
 def translated(draft: dict, notes: str) -> list[str]:
     """Ingredient names swapped for English: the cook said jeera, the draft says cumin seeds."""
-    said = {w[:4] for w in re.findall(r"[^\W\d_]{3,}", notes.lower())}
+    words = {w for w in re.findall(r"[^\W\d_]{3,}", notes.lower())}
+    said = {w[:4] for w in words}
+
+    def respelt(name: str) -> bool:  # "oregano" for the source's "origano" is a correction, not a translation
+        return any(difflib.get_close_matches(w, words, n=1, cutoff=0.8) for w in re.findall(r"[^\W\d_]{5,}", name.lower()))
     return [f"“{i['name']}” isn't what the source calls it. Use the source's own word."
             for i in draft["ingredients"] if i["name"].lower() == str(i.get("canonicalName") or "").lower()
-            and not any(w[:4] in said for w in re.findall(r"[^\W\d_]{3,}", i["name"].lower()))]
+            and not any(w[:4] in said for w in re.findall(r"[^\W\d_]{3,}", i["name"].lower())) and not respelt(i["name"])]
 
 
+# ───────────── spelling ─────────────
+
+def respell(draft: dict, words: dict[str, str]) -> None:
+    """Writes the agent's corrections (wrong word → right one) everywhere the word stands in the draft."""
+    if not words:
+        return
+    pattern = re.compile(rf"(?<!\w)(?:{'|'.join(re.escape(w) for w in sorted(words, key=len, reverse=True))})(?!\w)", re.I)
+
+    def one(m: re.Match) -> str:
+        right = words[m.group(0).lower()]
+        return right[:1].upper() + right[1:] if m.group(0)[0].isupper() else right
+
+    for item, keys in [(draft, ("title", "description")), *((i, ("raw", "name", "canonicalName", "preparation", "group"))
+                       for i in draft["ingredients"]), *((s, ("text",)) for s in draft["steps"])]:
+        for k in keys:
+            if item.get(k):
+                item[k] = pattern.sub(one, item[k])
+
+
+def another_word(word: str, correct: str) -> bool:
+    """Too different to be the same word spelled right: pyaaz → onion is a translation."""
+    a, b = (re.sub(r"\W+", "", x.lower()) for x in (word, correct))
+    return difflib.SequenceMatcher(None, a, b).ratio() < 0.6
+
+
+# ───────────── words that don't say which ─────────────
+
+GROUPS = re.compile(r"\b(?:veg(?:etable|gie)s|veggies|sab[jz]iy?(?:an|aan|on)|fruits|phal|(?:dry ?|mixed )?nuts|dry ?fruits?|mewa|"
+                    r"masal(?:as|e)|spices|seasonings?|herbs|toppings?|sauces|greens)\b|सब्जियां|सब्ज़ियां|मसाले|फल\b", re.I)
+ANY = {"mixed", "mix", "your", "some", "assorted", "fresh", "chopped", "favourite", "favorite", "choice", "any", "all", "other",
+       "few", "apne", "apni", "kuch", "thodi", "thode"}
+
+
+def _is(line: dict, words: str) -> bool:
+    """Whether this line is the group itself: "mixed vegetables" for "vegetables", never "vegetable oil"."""
+    name, said = (_stems(x) - ANY for x in (str(line.get("name") or ""), words))
+    return bool(name) and name <= said
+
+
+def _unclear(items) -> list[dict]:
+    out, seen = [], set()
+    for u in items if isinstance(items, list) else []:
+        words, question = (_text(u.get(k)) for k in ("words", "question")) if isinstance(u, dict) else ("", "")
+        if words and slug(words) not in seen:
+            seen.add(slug(words))
+            out.append({"words": words[:60], "question": question[:140] if question and wording.in_english(question)
+                        else f"The recipe says “{words[:60]}”. Can you tell me what that is?"})
+    return out
+
+
+def _only_unclear(unclear: list[dict], lines: list[dict], problems: list[str]) -> list[dict]:
+    """Without the ingredients that only lack an amount: "How much vanilla essence?" belongs in the form, with an estimate."""
+    out = []
+    for u in unclear:
+        line = next((i for i in lines if _is(i, u["words"])), None)
+        if line and HOW_MUCH.search(u["question"]) and not GROUPS.search(u["words"]):
+            problems.append(f"“{u['words']}” isn't unclear, only its amount is missing. Its line asks for that, with your estimate.")
+        else:
+            out.append(u)
+    return out
+
+
+def vague(draft: dict) -> list[str]:
+    """Group words in the draft the agent hasn't put in `unclear`. Whether they need a question is for the agent to judge:
+    "add the vegetables" is clear when the list has the carrots and the beans."""
+    known = set().union(*(_stems(u["words"]) for u in draft.get("unclear") or []), set())
+    found: dict[str, str] = {}
+    for where, text in [*((f"ingredient {n}", i["name"]) for n, i in enumerate(draft["ingredients"], 1)),
+                        *((f"step {n}", s["text"]) for n, s in enumerate(draft["steps"], 1))]:
+        for m in GROUPS.finditer(text):
+            if not _stems(m.group(0)) & known:
+                found.setdefault(m.group(0).lower(), where)
+    return [f"“{word}” ({where}): if the recipe never says which ones, add it to `unclear`. If it means ingredients already on "
+            "the list, it is fine." for word, where in found.items()]
+
+
+HOW_MUCH = re.compile(r"\b(how (?:much|many)|what (?:amount|quantity))\b", re.I)
 AMOUNT_GAP = re.compile(r"\b(amounts?|quantity|quantities|how much|kitn[aie]|matra)\b", re.I)
 NOT_AMOUNT = re.compile(r"\b(time|long|minutes?|hours?|heat|flame|temperature|whistles?|seeti|servings?|people)\b", re.I)
 FILLER = {"amount", "amounts", "quantity", "quantities", "how", "much", "many", "the", "used", "use", "for", "and", "exact",
@@ -158,7 +246,7 @@ FILLER = {"amount", "amounts", "quantity", "quantities", "how", "much", "many", 
 
 
 def _stems(text: str) -> set[str]:
-    return {re.sub(r"(es|s)$", "", w) for w in re.findall(r"[^\W\d_]{3,}", text.lower()) if w not in FILLER}
+    return {re.sub(r"(es|s)$", "", w) for w in re.findall(r"[ऀ-ॿ]{2,}|[^\W\d_]{3,}", text.lower()) if w not in FILLER}
 
 
 def _real_details(others: list[dict], lines: list[dict], problems: list[str]) -> list[dict]:
@@ -360,14 +448,15 @@ def validate(draft: dict, language: str = "English") -> tuple[dict, list[str]]:
     d["steps"] = steps
     lines = d["ingredients"] = _one_paste(lines, steps)
     for i in lines:
-        _why_no_amount(i, steps, language == "Hinglish")
+        _why_no_amount(i, steps, language)
     others = [o for o in d.get("otherGaps") or [] if isinstance(o, dict) and (o.get("what") or "").strip()]
     others = _real_details(others, lines, problems)
+    unclear = _only_unclear(_unclear(d.get("unclear")), lines, problems)
     title = _text(d.get("title"))
     d = drafts.clean({**d, "isRecipe": False, "missingFields": []})  # same limits as the classic importer
     for k in ("isRecipe", "reason", "missingFields"):
         d.pop(k, None)
-    d["title"], d["otherGaps"] = title or None, others
+    d["title"], d["otherGaps"], d["unclear"] = title or None, others, unclear
     return d, problems
 
 
@@ -394,7 +483,7 @@ def needs_amount(line: dict) -> bool:
     if qty is not None:
         # A bare number is complete for things you count ("2 onions"); the unit is optional.
         return False
-    if line.get("optional") or BY_EYE.search(line.get("name") or ""):
+    if line.get("optional") or any(BY_EYE.search(line.get(k) or "") for k in ("name", "canonicalName")):
         return False
     small = SMALL_USE.search(f"{line.get('raw') or ''} {line.get('amountNotNeeded') or ''}")
     if is_staple(line):
@@ -437,11 +526,9 @@ SERVINGS_GAP = re.compile(r"^\W*(number of |no\.? of |how many )?(servings?|serv
 
 
 def for_form(open_gaps: list[dict]) -> bool:
-    """Whether these gaps can be asked as a short form (amounts, servings, a detail). Ingredients or steps that are
-    missing altogether, and values that look wrong, need a conversation."""
-    ids = [g["id"] for g in open_gaps]
-    return (any(i == "servings" or i.startswith("amount:") for i in ids)
-            and not any(i in HARD or i.startswith("check:") for i in ids))
+    """Whether these gaps are asked as a short form. The form is for ingredient amounts and servings only: everything else
+    (an oven temperature, which vegetables, missing steps, a value that looks wrong) is asked in words."""
+    return bool(open_gaps) and all(g["id"] == "servings" or g["id"].startswith("amount:") for g in open_gaps)
 
 
 def gaps(draft: dict | None, *, settled: set[str] | None = None, confirmed: dict | None = None) -> list[dict]:
@@ -463,8 +550,10 @@ def gaps(draft: dict | None, *, settled: set[str] | None = None, confirmed: dict
     if not d.get("servings"):
         add("servings", "How many it serves", "Nutrition per serving depends on it.")
     for gid, line in zip(amount_ids(d), d.get("ingredients") or []):
-        if needs_amount(line):
+        if needs_amount(line) and not any(_is(line, u["words"]) for u in d.get("unclear") or []):  # its question covers it
             add(gid, f"Amount of {line['name']}", "This line has no amount.")
+    for u in d.get("unclear") or []:
+        add(f"unclear:{slug(u['words'])}", u["question"], f"The recipe only says “{u['words']}”.")
     for o in d.get("otherGaps") or []:
         if SERVINGS_GAP.search(o["what"]):  # counted above, and settled by the servings field
             continue

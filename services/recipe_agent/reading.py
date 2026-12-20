@@ -24,8 +24,8 @@ READ_SYSTEM = """You take notes on cooking content so a colleague can write up t
   minute" keeps both the low flame and the 25 minutes.
 - words, language: first copy a little of it exactly, so the language is clear. Then write the notes in that language.
 - Keep the original words, steps and ingredient names included; never translate. "Ek chammach jeera daalo" stays that, not
-  "add a spoon of cumin". Hinglish stays Hinglish, English stays English. Write Hindi in Latin script ("besan
-  ke laddu").
+  "add a spoon of cumin". Hinglish stays Hinglish, English stays English. Hindi written
+  in Devanagari stays in Devanagari; Hindi that is spoken is written in Latin script ("besan ke laddu").
 - Amounts must be exact. In a photo, ½ ¼ ¾ ⅓ ⅔ are one small character each, easily taken for 2, 4 or 3: look closely.
   Write them as 1/2, 1/4…, and one and a quarter as "1 1/4", with the space.
 - amounts: after the notes, go back to the source and write down each ingredient's amount again, from what you see or
@@ -102,7 +102,7 @@ def video_language(client: LlmClient, c: Content) -> str | None:
         words, named = listen(client, Content(media=[Media(**{**m, "seconds": FIRST_SECONDS}) for m in c.media]))
     except LlmError:  # only a help: the video is still read
         return None
-    return wording.language(words, named) if words else None
+    return wording.spoken_language(words, named) if words else None
 
 
 def spoken(notes: str) -> str:
@@ -123,7 +123,7 @@ def read(client: LlmClient, c: Content, language: str | None = None) -> dict:
     notes = (out.get("notes") or "").strip()
     language = language or wording.language(str(out.get("words") or "") or notes, out.get("language"))
     if wording.slipped(notes, language):
-        again = client.structured(READ_SYSTEM, f"{prompt} Your last notes were translated. Write them in {language}, with "
+        again = client.structured(READ_SYSTEM, f"{prompt} Your last notes were translated. Write them in {wording.script(language)}, with "
                                   "the original words.", READ_SCHEMA, tool_name="notes", max_tokens=8000, media=c.media)
         said = (again.get("notes") or "").strip()
         if said and not wording.slipped(said, language):
