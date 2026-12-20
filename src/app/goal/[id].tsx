@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { CheckIn, streakText } from '@/components/goals/GoalRow';
 import { History } from '@/components/goals/History';
+import { GoalSuggestions } from '@/components/goals/Suggestions';
 import { GoalReminders } from '@/components/goals/Reminders';
 import { goBack, Page, TopBar } from '@/components/Page';
 import { Button, Confirm, DeepPanel, Link, Meter, Notice, Recovery, Skeleton, Text, toast } from '@/components/ui';
@@ -110,6 +111,7 @@ export default function GoalScreen() {
             Vitamins and minerals are estimates: some foods have no reference data, so the real amount may be a little higher.
           </Text>
         )}
+        <GoalSuggestions item={item} all={items} today={today} />
         <Button title="Delete goal" variant="danger" fullWidth onPress={() => setConfirm(true)} />
       </Page>
       <Confirm
